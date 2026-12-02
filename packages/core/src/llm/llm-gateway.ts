@@ -175,6 +175,8 @@ export interface LlmTurnParams<TOOLS extends ToolSet = ToolSet> {
   projectId: string;
   taskRunId?: string | null;
   cliSessionKey?: string;
+  /** Direct chat: send ONLY messages (no system prompt/context); cli_agent gets the raw user message. */
+  chatMode?: boolean;
   worktreePath?: string;
   cliSessionId?: string;
   onCliSessionId?: (sessionKey: string, sessionId: string) => void;
@@ -351,6 +353,9 @@ function buildFinalMessages<TOOLS extends ToolSet>(
   agent: AgentProfile,
   params: LlmTurnParams<TOOLS>,
 ): CoreMessage[] {
+  if (params.chatMode) {
+    return [...(params.messages ?? [])];
+  }
   const systemMessages = buildNormalizedSystemMessages(agent, params);
   const chatMessages: CoreMessage[] =
     params.messages ??
@@ -620,6 +625,7 @@ export class LlmGateway {
     const agent = this.requireLatestAgent(params.agentId);
     const baseModel = this.modelRegistry.resolveLanguageModel(agent, {
       ...(params.cliSessionKey !== undefined ? { cliSessionKey: params.cliSessionKey } : {}),
+      ...(params.chatMode ? { chatMode: true } : {}),
       ...(params.worktreePath !== undefined ? { worktreePath: params.worktreePath } : {}),
       ...(params.cliSessionId !== undefined ? { cliSessionId: params.cliSessionId } : {}),
       ...(params.onCliSessionId !== undefined ? { onCliSessionId: params.onCliSessionId } : {}),
@@ -710,6 +716,7 @@ export class LlmGateway {
     const agent = this.requireLatestAgent(params.agentId);
     const baseModel = this.modelRegistry.resolveLanguageModel(agent, {
       ...(params.cliSessionKey !== undefined ? { cliSessionKey: params.cliSessionKey } : {}),
+      ...(params.chatMode ? { chatMode: true } : {}),
       ...(params.worktreePath !== undefined ? { worktreePath: params.worktreePath } : {}),
       ...(params.cliSessionId !== undefined ? { cliSessionId: params.cliSessionId } : {}),
       ...(params.onCliSessionId !== undefined ? { onCliSessionId: params.onCliSessionId } : {}),

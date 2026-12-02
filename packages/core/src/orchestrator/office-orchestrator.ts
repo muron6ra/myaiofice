@@ -3,7 +3,9 @@ import { existsSync } from 'node:fs';
 import type {
   ApprovalRequest,
   CircuitBreakerConfig,
+  AgentProfile,
   MessageRecord,
+  TokenLedgerEntry,
   ProjectConfig,
   TaskDiffFileDto,
   TaskDiffResponseDto,
@@ -36,7 +38,7 @@ import { CircuitBreaker } from './circuit-breaker.js';
 import { CrashRecoveryService } from './crash-recovery.js';
 import { DiscussionRoom } from './discussion-room.js';
 import { ManagerPlanner } from './manager-planner.js';
-import { RouterService } from './router-service.js';
+import { RouterService, stripTaskCommand } from './router-service.js';
 import {
   TaskLedgerTracker,
   safeEmitEvent,
@@ -187,6 +189,7 @@ export class OfficeOrchestrator {
   private readonly activeRuns = new Map<string, Promise<TaskRun>>();
   private readonly taskLocks = new Map<string, Promise<void>>();
   private readonly resolvingApprovalIds = new Set<string>();
+  private readonly streaming: boolean;
   private readonly shutdownController = new AbortController();
 
   constructor(deps: OfficeOrchestratorDeps) {
@@ -195,6 +198,7 @@ export class OfficeOrchestrator {
     }
     this.repos = deps.repos ?? createRepositories(deps.db!);
     this.llmGateway = deps.llmGateway;
+    this.streaming = deps.streaming ?? false;
     this.policyGate = deps.policyGate ?? new PolicyGate({ dbPath: deps.dbPath });
     this.secretRedactor = deps.secretRedactor ?? new SecretRedactor();
     this.dbPath = deps.dbPath;
@@ -406,6 +410,16 @@ export class OfficeOrchestrator {
       targetAgentSlug: input.targetAgentSlug,
     });
 
+    if (decision.route === 'CHAT') {
+      if (!decision.targetAgent) {
+        throw new Error('No active agent available for direct chat');
+      }
+      const chatReply = await this.directChat(project, thread.id, decision.targetAgent, input.content);
+      return { userMessage, directReplyMessage: chatReply };
+    }
+
+    const taskGoal = stripTaskCommand(input.content) || input.content;
+
     if (decision.route === 'DIRECT_REPLY') {
       const directReplyMessage = this.repos.messages.append({
         threadId: thread.id,
@@ -438,7 +452,7 @@ export class OfficeOrchestrator {
       const taskRun = this.repos.tasks.createTask({
         projectId: project.id,
         threadId: thread.id,
-        goal: input.content,
+        goal: taskGoal,
         status: 'RUNNING',
         ...(isGit ? {} : { taskBranch: LOCAL_WORKSPACE_BRANCH }),
         baseBranch,
@@ -482,7 +496,7 @@ export class OfficeOrchestrator {
     const taskRun = this.repos.tasks.createTask({
       projectId: project.id,
       threadId: thread.id,
-      goal: input.content,
+      goal: taskGoal,
       status: 'PLANNING',
       ...(isGit ? {} : { taskBranch: LOCAL_WORKSPACE_BRANCH }),
       baseBranch,
@@ -512,6 +526,92 @@ export class OfficeOrchestrator {
     });
 
     return { userMessage, taskRun };
+  }
+
+  /**
+   * Direct chat: no TaskRun/Subtask/worktree. The model sees ONLY the user message
+   * (plus the last 4 main_chat messages for stateless API providers).
+   */
+  async directChat(
+    project: ProjectConfig,
+    threadId: string,
+    agent: AgentProfile,
+    content: string,
+  ): Promise<MessageRecord> {
+    const isCli = agent.provider === 'cli_agent';
+    const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+    if (!isCli) {
+      const history = this.repos.messages
+        .listRecent(threadId, 4, 'main_chat')
+        .filter((m) => m.content.trim().length > 0);
+      for (const m of history) {
+        messages.push({ role: m.senderType === 'user' ? 'user' : 'assistant', content: m.content });
+      }
+    }
+    const last = messages.at(-1);
+    if (!last || last.role !== 'user' || last.content !== content) {
+      messages.push({ role: 'user', content });
+    }
+    const turnParams = {
+      agentId: agent.id,
+      projectId: project.id,
+      taskRunId: null,
+      chatMode: true,
+      cliSessionKey: `chat:${threadId}:${agent.id}`,
+      worktreePath: project.rootPath,
+      messages: isCli ? [{ role: 'user' as const, content }] : messages,
+      maxSteps: 1,
+      ...(this.shutdownController.signal ? { abortSignal: this.shutdownController.signal } : {}),
+    };
+    let text = '';
+    let ledgerEntry: TokenLedgerEntry | undefined;
+    if (this.streaming) {
+      for await (const ev of this.llmGateway.streamTurn(turnParams)) {
+        if (ev.type === 'text-delta') {
+          text += ev.textDelta;
+          this.emit({
+            type: 'token_delta',
+            projectId: project.id,
+            threadId,
+            agentId: agent.id,
+            delta: ev.textDelta,
+          });
+        } else if (ev.type === 'error') {
+          throw ev.error;
+        } else if (ev.type === 'finish') {
+          ledgerEntry = ev.result.ledgerEntry;
+          if (!text) {
+            text = ev.result.text;
+          }
+        }
+      }
+    } else {
+      const turn = await this.llmGateway.generateTurn(turnParams);
+      text = turn.text;
+      ledgerEntry = turn.ledgerEntry;
+      if (text.trim().length > 0) {
+        this.emit({
+          type: 'token_delta',
+          projectId: project.id,
+          threadId,
+          agentId: agent.id,
+          delta: text,
+        });
+      }
+    }
+    if (ledgerEntry) {
+      this.emit({ type: 'cost_updated', projectId: project.id, entry: ledgerEntry });
+    }
+    const reply = this.repos.messages.append({
+      threadId,
+      senderType: 'agent',
+      senderAgentId: agent.id,
+      visibility: 'main_chat',
+      content: text.trim().length > 0 ? text.trim() : '(empty reply)',
+    });
+    this.emit({ type: 'message_created', projectId: project.id, threadId, message: reply });
+    await this.rollingSummarizer.maybeSummarizeThread(threadId);
+    return reply;
   }
 
   async waitForTask(taskRunId: string): Promise<TaskRun> {

@@ -440,7 +440,7 @@ describe('Daemon server full REST + WebSocket integration', () => {
         {
           method: 'POST',
           body: JSON.stringify({
-            content: 'Implement feature module and push',
+            content: '/gorev Implement feature module and push',
             targetAgentSlug: '@backend',
             circuitBreakerMode: 'enabled',
           }),

@@ -700,7 +700,7 @@ describe('Daemon Fastify REST routes', () => {
       method: 'POST',
       url: `/api/threads/${thread.id}/messages`,
       payload: {
-        content: 'Add health check docs',
+        content: '/gorev Add health check docs',
         targetAgentSlug: '@backend',
         circuitBreakerMode: 'enabled',
       },

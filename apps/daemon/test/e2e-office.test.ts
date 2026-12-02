@@ -362,7 +362,7 @@ describe('MyAiOffice Full-Stack E2E Office Verification', () => {
       // Trigger approval in projectA only and verify GET /api/approvals?projectId=... isolation
       const msgARes = await fetchJson<unknown>(`${baseUrl}/api/threads/${threadA.id}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ content: '@alpha-spec attempt remote push' }),
+        body: JSON.stringify({ content: '/gorev @alpha-spec attempt remote push' }),
       });
       expect(msgARes.status).toBe(201);
       const msgADto = PostMessageResponseSchema.parse(msgARes.body);
@@ -542,7 +542,7 @@ describe('MyAiOffice Full-Stack E2E Office Verification', () => {
 
       const msgRes = await fetchJson<unknown>(`${baseUrl}/api/threads/${thread.id}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ content: '@systems write src/hotswap.ts' }),
+        body: JSON.stringify({ content: '/gorev @systems write src/hotswap.ts' }),
       });
       expect(msgRes.status).toBe(201);
       const taskId = PostMessageResponseSchema.parse(msgRes.body).taskRun!.id;
@@ -736,7 +736,7 @@ describe('MyAiOffice Full-Stack E2E Office Verification', () => {
       // Part A: @qa direct mention -> ZERO Router LLM calls
       const directMsgRes = await fetchJson<unknown>(`${baseUrl}/api/threads/${thread.id}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ content: '@qa please verify the repository health checks' }),
+        body: JSON.stringify({ content: '/gorev @qa please verify the repository health checks' }),
       });
       expect(directMsgRes.status).toBe(201);
       const directTask = PostMessageResponseSchema.parse(directMsgRes.body).taskRun!;
@@ -915,7 +915,7 @@ describe('MyAiOffice Full-Stack E2E Office Verification', () => {
       // Execute a task turn in the 56+ message thread
       const taskMsgRes = await fetchJson<unknown>(`${baseUrl}/api/threads/${thread.id}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ content: '@backend summarize key constraints and finish check' }),
+        body: JSON.stringify({ content: '/gorev @backend summarize key constraints and finish check' }),
       });
       expect(taskMsgRes.status).toBe(201);
       const taskId = PostMessageResponseSchema.parse(taskMsgRes.body).taskRun!.id;
@@ -1572,7 +1572,7 @@ describe('MyAiOffice Full-Stack E2E Office Verification', () => {
 
       const msgRes = await fetchJson<unknown>(`${baseUrl}/api/threads/${thread.id}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ content: 'Implement src/guarded.ts, verify, and push' }),
+        body: JSON.stringify({ content: '/gorev Implement src/guarded.ts, verify, and push' }),
       });
       const taskId = PostMessageResponseSchema.parse(msgRes.body).taskRun!.id;
 
@@ -1792,7 +1792,7 @@ describe('MyAiOffice Full-Stack E2E Office Verification', () => {
       const msgRes = await fetchJson<unknown>(`${baseUrl}/api/threads/${thread.id}/messages`, {
         method: 'POST',
         body: JSON.stringify({
-          content: '@backend fix flaky test',
+          content: '/gorev @backend fix flaky test',
           circuitBreakerMode: 'enabled',
         }),
       });
@@ -1972,7 +1972,7 @@ describe('MyAiOffice Full-Stack E2E Office Verification', () => {
 
       const msgRes = await fetchJson<unknown>(`${baseUrl}/api/threads/${thread.id}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ content: '@agy-cli create src/cli-module.ts and push' }),
+        body: JSON.stringify({ content: '/gorev @agy-cli create src/cli-module.ts and push' }),
       });
       expect(msgRes.status).toBe(201);
       const taskId = PostMessageResponseSchema.parse(msgRes.body).taskRun!.id;
@@ -2022,15 +2022,15 @@ describe('MyAiOffice Full-Stack E2E Office Verification', () => {
       expect(prompt1).toContain('UNIQUE_AGY_STATIC_SYSTEM_PROMPT_MARKER');
       expect(prompt1).toContain('[Tool Calling Contract]');
 
-      expect(call2.args).toContain('--resume');
-      expect(call2.args).toContain('agy-e2e-session-01');
+      expect(call2.args).toContain('-c');
+      expect(call2.args).not.toContain('--resume');
       const prompt2 = call2.args.find((a) => a.startsWith('-p='))!.slice(3);
       expect(prompt2).not.toContain('UNIQUE_AGY_STATIC_SYSTEM_PROMPT_MARKER');
       expect(prompt2).toContain('ToolResult write_file');
       expect(prompt2).toContain('[Tool Calling Contract Reminder]');
 
-      expect(call3.args).toContain('--resume');
-      expect(call3.args).toContain('agy-e2e-session-01');
+      expect(call3.args).toContain('-c');
+      expect(call3.args).not.toContain('--resume');
       const prompt3 = call3.args.find((a) => a.startsWith('-p='))!.slice(3);
       expect(prompt3).not.toContain('UNIQUE_AGY_STATIC_SYSTEM_PROMPT_MARKER');
 

@@ -152,7 +152,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const decision = await routerService.classifyAndRoute({
       project,
       threadId: thread.id,
-      content: '@qa please verify the auth endpoints',
+      content: '/gorev @qa please verify the auth endpoints',
     });
 
     expect(decision.route).toBe('ASSIGN_SPECIALIST');
@@ -163,7 +163,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const handled = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: '@qa verify the repository health',
+      content: '/gorev @qa verify the repository health',
     });
     expect(handled.taskRun).toBeDefined();
 
@@ -240,7 +240,8 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
       threadId: thread.id,
       content: 'Investigate payment latency',
     });
-    expect(d1.route).toBe('ESCALATE_MANAGER');
+    expect(d1.route).toBe('CHAT');
+    expect(d1.targetAgent?.roleKind).toBe('manager');
     expect(d1.usedRouterLlm).toBe(true);
 
     const d2 = await routerService.classifyAndRoute({
@@ -248,13 +249,13 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
       threadId: thread.id,
       content: 'Missing targetAgentSlug check',
     });
-    expect(d2.route).toBe('ESCALATE_MANAGER');
+    expect(d2.route).toBe('CHAT');
     expect(d2.usedRouterLlm).toBe(true);
 
     const res = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: 'Handle unknown router slug gracefully',
+      content: '/gorev Handle unknown router slug gracefully',
     });
     expect(res.taskRun).toBeDefined();
     const done = await orchestrator.waitForTask(res.taskRun!.id);
@@ -498,7 +499,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const { taskRun } = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: 'Implement math.add and validate it',
+      content: '/gorev Implement math.add and validate it',
     });
     expect(taskRun).toBeDefined();
 
@@ -638,7 +639,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const { taskRun } = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: '@backend fix flaky assertion',
+      content: '/gorev @backend fix flaky assertion',
       circuitBreakerMode: 'enabled',
     });
     expect(taskRun).toBeDefined();
@@ -819,7 +820,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const { taskRun } = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: '@backend write hotswap.txt and complete',
+      content: '/gorev @backend write hotswap.txt and complete',
     });
     const finalTask = await orchestrator.waitForTask(taskRun!.id);
     expect(finalTask.status).toBe('COMPLETED');
@@ -1035,7 +1036,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const { taskRun } = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: 'Parallel edits to shared.txt',
+      content: '/gorev Parallel edits to shared.txt',
     });
     const completed = await orchestrator.waitForTask(taskRun!.id);
     expect(completed.status).toBe('COMPLETED');
@@ -1116,7 +1117,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const { taskRun } = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: '@backend configure server port',
+      content: '/gorev @backend configure server port',
     });
     const blocked = await orchestrator.waitForTask(taskRun!.id);
     expect(blocked.status).toBe('BLOCKED_ON_USER');
@@ -1320,7 +1321,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const { taskRun } = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: '@backend publish release v1.2.3 via MCP',
+      content: '/gorev @backend publish release v1.2.3 via MCP',
     });
 
     // 1. Streaming ApprovalRequiredError suspends task BEFORE external MCP runs
@@ -1422,7 +1423,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const { taskRun } = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: '@backend update shared.txt',
+      content: '/gorev @backend update shared.txt',
     });
 
     // PolicyDeniedError from request_external_action was caught & recovered, never queuing an approval for rm -rf /
@@ -1644,7 +1645,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const { taskRun } = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: 'Parallel task with env_access and @router fallback',
+      content: '/gorev Parallel task with env_access and @router fallback',
     });
 
     const paused = await orchestrator.waitForTask(taskRun!.id);
@@ -1892,7 +1893,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const initial = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: '@backend configure storage',
+      content: '/gorev @backend configure storage',
     });
     const blocked = await orchestrator.waitForTask(initial.taskRun!.id);
     expect(blocked.status).toBe('BLOCKED_ON_USER');
@@ -2157,7 +2158,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const slowRes = await shutdownOrch.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: '@backend run slow loop',
+      content: '/gorev @backend run slow loop',
     });
     await slowTurnStarted;
 
@@ -2242,7 +2243,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const budgetRun = await budgetOrch.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: '@backend read big.txt and finish',
+      content: '/gorev @backend read big.txt and finish',
     });
     const budgetDone = await budgetOrch.waitForTask(budgetRun.taskRun!.id);
     expect(budgetDone.status).toBe('COMPLETED');
@@ -2550,7 +2551,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const { taskRun } = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: 'Create hello.txt and ui.txt in parallel plan',
+      content: '/gorev Create hello.txt and ui.txt in parallel plan',
     });
     expect(taskRun).toBeDefined();
     expect(taskRun!.taskBranch).toBe(LOCAL_WORKSPACE_BRANCH);
@@ -2657,7 +2658,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const failedRes = await failingOrch.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: '@backend should fail cleanly if ensureTaskBranch fails',
+      content: '/gorev @backend should fail cleanly if ensureTaskBranch fails',
     });
     expect(failedRes.taskRun?.status).toBe('FAILED');
     expect(repos.tasks.listSubtasks(failedRes.taskRun!.id)).toHaveLength(0);
@@ -2678,4 +2679,81 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
       ),
     ).toBe(true);
   });
-});
+
+  it('Direct chat: "@qa hello" creates no task, replies as QA with only the user message + <=4 history (API provider)', async () => {
+    const repoDir = await createTempRepo();
+    const { db, repos } = makeDb();
+    const project = repos.projects.create({ name: 'ChatProj', rootPath: repoDir });
+    const thread = repos.threads.create({ projectId: project.id, title: 'Main' });
+    repos.agents.seedDefaultAgents();
+    const qa = repos.agents.listForProject(project.id, { activeOnly: true }).find((a) => a.slug === '@qa')!;
+
+    const prompts: any[] = [];
+    const { orchestrator } = makeOrchestratorHarness(db, async (agent, options) => {
+      prompts.push({ slug: agent.slug, prompt: options.prompt });
+      return {
+        rawCall: { rawPrompt: null, rawSettings: {} },
+        finishReason: 'stop',
+        usage: { promptTokens: 5, completionTokens: 3 },
+        text: `hi from ${agent.slug}`,
+      };
+    });
+
+    for (let i = 0; i < 4; i += 1) {
+      repos.messages.append({
+        threadId: thread.id,
+        senderType: 'user',
+        visibility: 'main_chat',
+        content: `older ${i}`,
+      });
+    }
+    const res = await orchestrator.handleUserMessage({
+      projectId: project.id,
+      threadId: thread.id,
+      content: '@qa hello',
+    });
+    expect(res.taskRun).toBeUndefined();
+    expect(res.directReplyMessage?.senderAgentId).toBe(qa.id);
+    expect(res.directReplyMessage?.content).toBe('hi from @qa');
+    expect(repos.tasks.listByProject(project.id)).toHaveLength(0);
+
+    expect(prompts).toHaveLength(1);
+    const flat = prompts[0].prompt as any[];
+    expect(flat.every((m) => m.role !== 'system')).toBe(true);
+    expect(flat.length).toBeLessThanOrEqual(4);
+    const last = flat.at(-1);
+    expect(JSON.stringify(last.content)).toContain('@qa hello');
+    expect(JSON.stringify(flat)).not.toContain('older 0');
+  });
+
+  it('/gorev still creates a task; completion summary is posted by the manager', async () => {
+    const repoDir = await createTempRepo();
+    const { db, repos } = makeDb();
+    const project = repos.projects.create({ name: 'GorevProj', rootPath: repoDir });
+    const thread = repos.threads.create({ projectId: project.id, title: 'Main' });
+    repos.agents.seedDefaultAgents();
+    const { orchestrator } = makeOrchestratorHarness(db, async () => ({
+      rawCall: { rawPrompt: null, rawSettings: {} },
+      finishReason: 'tool-calls',
+      usage: { promptTokens: 10, completionTokens: 5 },
+      toolCalls: [
+        {
+          toolCallType: 'function',
+          toolCallId: 'd1',
+          toolName: 'complete_subtask',
+          args: JSON.stringify({ summary: 'done', testsPassed: true, testOutputSummary: 'ok' }),
+        },
+      ],
+    }));
+    const res = await orchestrator.handleUserMessage({
+      projectId: project.id,
+      threadId: thread.id,
+      content: '@qa /gorev verify things',
+    });
+    expect(res.taskRun).toBeDefined();
+    const done = await orchestrator.waitForTask(res.taskRun!.id);
+    expect(done.status).toBe('COMPLETED');
+    const manager = repos.agents.listForProject(project.id, { activeOnly: true }).find((a) => a.roleKind === 'manager')!;
+    const msgs = repos.messages.listByThread(thread.id, { visibility: 'main_chat' });
+    expect(msgs.some((m) => m.senderType === 'agent' && m.senderAgentId === manager.id)).toBe(true);
+  });});

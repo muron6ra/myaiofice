@@ -196,7 +196,7 @@ describe('@myaioffice/core Orchestrator + CLI Agent Integration', () => {
     const res = await orchestrator.handleUserMessage({
       projectId: project.id,
       threadId: thread.id,
-      content: `@${manager!.slug.replace('@', '')} write output.txt`,
+      content: `/gorev @${manager!.slug.replace('@', '')} write output.txt`,
     });
 
     const completed = await orchestrator.waitForTask(res.taskRun!.id);
@@ -209,8 +209,8 @@ describe('@myaioffice/core Orchestrator + CLI Agent Integration', () => {
     expect(call1.cwd).toBeTruthy();
     expect(call1.cwd).not.toBe(repoRoot);
     expect(call2.cwd).toBe(call1.cwd);
-    expect(call2.args).toContain('--resume');
-    expect(call2.args).toContain('orch-agy-sess-1');
+    expect(call2.args).toContain('-c');
+    expect(call2.args).not.toContain('--resume');
 
     const prompt1 = call1.args.find((a) => a.startsWith('-p='))!.slice(3);
     const prompt2 = call2.args.find((a) => a.startsWith('-p='))!.slice(3);

@@ -73,6 +73,10 @@ export interface BuildCliInvocationParams {
   policyGate?: PolicyGate;
   timeoutMs?: number;
   abortSignal?: AbortSignal;
+  /** Direct chat: auto mode, hardened env, no tool bridge. */
+  chatMode?: boolean;
+  /** A previous turn exists for this session key: continue the most recent conversation (-c). */
+  continueSession?: boolean;
 }
 
 /** Normalized usage metrics extracted from CLI JSON stdout (when reported). */
@@ -108,6 +112,7 @@ export interface CliRunParams {
   timeoutMs?: number;
   abortSignal?: AbortSignal;
   onSessionId?: (sessionKey: string, sessionId: string) => void;
+  chatMode?: boolean;
 }
 
 /** Parameters for prompt-array {@link CliAgentRunner.runPromptTurn} execution with delta prompting. */
@@ -117,6 +122,7 @@ export interface CliPromptTurnParams {
   toolsInstruction?: string;
   compactToolsReminder?: string;
   toolsSignature?: string;
+  chatMode?: boolean;
   sessionKey?: string;
   existingSessionId?: string | null;
   worktreePath?: string;
@@ -153,6 +159,7 @@ export interface CreateCliLanguageModelOptions {
   worktreePath?: string;
   cliSessionId?: string;
   onSessionId?: (sessionKey: string, sessionId: string) => void;
+  chatMode?: boolean;
 }
 
 const BACKEND_CAPABILITIES: Readonly<
@@ -656,6 +663,7 @@ function scrubSensitiveEnvForAutonomousSubprocess(
  */
 export function buildCliInvocation(params: BuildCliInvocationParams): CliInvocation {
   const { cliConfig, prompt, existingSessionId, worktreePath } = params;
+  const chatMode = params.chatMode === true;
   if (
     cliConfig.executionMode === 'autonomous_subprocess' &&
     (!worktreePath || worktreePath.trim().length === 0)
@@ -700,10 +708,14 @@ export function buildCliInvocation(params: BuildCliInvocationParams): CliInvocat
       if (cliConfig.effort && trimmedSubModel) {
         args.push('--effort', cliConfig.effort);
       }
-      if (cliConfig.reuseSession && existingSessionId) {
-        args.push('--resume', existingSessionId);
+      if (cliConfig.reuseSession && (params.continueSession || existingSessionId)) {
+        // -c continues the most recent conversation (cwd-scoped by running in the project root).
+        args.push('-c');
       }
-      args.push('--mode', cliConfig.executionMode === 'hybrid' ? 'plan' : 'accept-edits');
+      args.push(
+        '--mode',
+        chatMode ? 'auto' : cliConfig.executionMode === 'hybrid' ? 'plan' : 'accept-edits',
+      );
       args.push(...extraArgs);
       const effectivePrompt =
         prompt.length > MAX_AGY_PROMPT_CHARS
@@ -803,14 +815,14 @@ export function buildCliInvocation(params: BuildCliInvocationParams): CliInvocat
     }
   }
 
-  if (cliConfig.executionMode === 'autonomous_subprocess') {
+  if (cliConfig.executionMode === 'autonomous_subprocess' || chatMode) {
     scrubSensitiveEnvForAutonomousSubprocess(baseEnv);
     baseEnv.GIT_SSH_COMMAND = 'false';
     baseEnv.GIT_TERMINAL_PROMPT = '0';
     baseEnv.GIT_ASKPASS = 'true';
     baseEnv.GIT_CONFIG_NOSYSTEM = '1';
     baseEnv.GIT_CONFIG_GLOBAL = process.platform === 'win32' ? 'NUL' : '/dev/null';
-    if (worktreePath) {
+    if (worktreePath && !chatMode) {
       baseEnv.MYAIOFFICE_AUTONOMOUS_WORKTREE = worktreePath;
     }
   }
@@ -1500,13 +1512,15 @@ export class CliAgentRunner {
       throw new Error('autonomous_subprocess mode requires an isolated worktreePath');
     }
 
-    const { resolvedExistingId, canResume } = this.prepareSessionState(
+    const { resolvedExistingId, canResume, hasPrevTurn } = this.prepareSessionState(
       params.sessionKey,
       params.cliConfig,
       params.existingSessionId,
     );
 
     const invocation = buildCliInvocation({
+      chatMode: params.chatMode === true,
+      continueSession: hasPrevTurn,
       cliConfig: params.cliConfig,
       prompt: params.prompt,
       existingSessionId: resolvedExistingId,
@@ -1548,11 +1562,15 @@ export class CliAgentRunner {
       throw new Error('autonomous_subprocess mode requires an isolated worktreePath');
     }
 
-    const { resolvedExistingId, canResume } = this.prepareSessionState(
+    const { resolvedExistingId, canResume, hasPrevTurn } = this.prepareSessionState(
       params.sessionKey,
       params.cliConfig,
       params.existingSessionId,
     );
+
+    if (params.chatMode) {
+      return this.runChatTurn(params, resolvedExistingId, hasPrevTurn);
+    }
 
     const nonSystemMessages = params.promptMessages.filter((m) => m.role !== 'system');
     const currentFingerprints = nonSystemMessages.map(fingerprintMessage);
@@ -1611,6 +1629,7 @@ export class CliAgentRunner {
     const promptText = sections.filter((s) => s.trim().length > 0).join('\n\n');
 
     const invocation = buildCliInvocation({
+      continueSession: hasPrevTurn,
       cliConfig: params.cliConfig,
       prompt: promptText,
       existingSessionId: resolvedExistingId,
@@ -1651,14 +1670,52 @@ export class CliAgentRunner {
     };
   }
 
+  /** Direct chat turn: only the raw last user message, no tool bridge, auto mode, hardened env. */
+  private async runChatTurn(
+    params: CliPromptTurnParams,
+    resolvedExistingId: string | null,
+    hasPrevTurn: boolean,
+  ): Promise<CliRunResult> {
+    const lastUser = [...params.promptMessages].reverse().find((m) => m.role === 'user');
+    const promptText = lastUser
+      ? lastUser.content
+          .map((p) => (p.type === 'text' ? p.text : ''))
+          .join('')
+      : '';
+    const invocation = buildCliInvocation({
+      chatMode: true,
+      continueSession: hasPrevTurn,
+      cliConfig: params.cliConfig,
+      prompt: promptText,
+      existingSessionId: resolvedExistingId,
+      worktreePath: params.worktreePath,
+      baseEnv: this.baseEnv,
+      policyGate: this.policyGate,
+      timeoutMs: params.timeoutMs ?? this.defaultTimeoutMs,
+      abortSignal: params.abortSignal,
+    });
+    const output = await this.executeInvocation(invocation);
+    const parsed = parseCliJsonOutput(output.stdout);
+    const finalSessionId = parsed.sessionId ?? invocation.sessionId ?? resolvedExistingId;
+    this.commitSessionState(params.sessionKey, params.cliConfig, finalSessionId, params.onSessionId);
+    return {
+      text: parsed.text,
+      sessionId: finalSessionId,
+      ...(parsed.usage ? { usage: parsed.usage } : {}),
+      sentPrompt: promptText,
+      usedDeltaPrompt: hasPrevTurn,
+      invocation,
+    };
+  }
+
   private prepareSessionState(
     sessionKey: string | undefined,
     cliConfig: CliAgentConfig,
     existingSessionId: string | null | undefined,
-  ): { resolvedExistingId: string | null; canResume: boolean } {
+  ): { resolvedExistingId: string | null; canResume: boolean; hasPrevTurn: boolean } {
     const supportsResume = BACKEND_CAPABILITIES[cliConfig.backend].supportsResume;
     if (!sessionKey || !cliConfig.reuseSession || !supportsResume) {
-      return { resolvedExistingId: null, canResume: false };
+      return { resolvedExistingId: null, canResume: false, hasPrevTurn: false };
     }
 
     const previousBackend = this.sessionBackends.get(sessionKey);
@@ -1678,6 +1735,7 @@ export class CliAgentRunner {
     return {
       resolvedExistingId: storedId,
       canResume,
+      hasPrevTurn: this.sentPrefixSessions.has(sessionKey),
     };
   }
 
@@ -1872,6 +1930,7 @@ export class CliLanguageModel implements LanguageModelV1 {
   private readonly cliSessionKey?: string;
   private readonly worktreePath?: string;
   private readonly cliSessionId?: string;
+  private readonly chatMode: boolean;
   private readonly onSessionId?: (sessionKey: string, sessionId: string) => void;
 
   constructor(options: CreateCliLanguageModelOptions) {
@@ -1886,6 +1945,7 @@ export class CliLanguageModel implements LanguageModelV1 {
     this.worktreePath = options.worktreePath;
     this.cliSessionId = options.cliSessionId;
     this.onSessionId = options.onSessionId;
+    this.chatMode = options.chatMode === true;
     this.provider = `cli_agent.${this.cliConfig.backend}`;
     this.modelId = this.cliConfig.subModel ?? options.agent.model;
   }
@@ -1937,7 +1997,7 @@ export class CliLanguageModel implements LanguageModelV1 {
         : [];
 
     const hasHybridTools =
-      this.cliConfig.executionMode === 'hybrid' && functionTools.length > 0;
+      !this.chatMode && this.cliConfig.executionMode === 'hybrid' && functionTools.length > 0;
 
     let toolsInstruction: string | undefined;
     let compactToolsReminder: string | undefined;
@@ -1956,6 +2016,7 @@ export class CliLanguageModel implements LanguageModelV1 {
     }
 
     const cliResult = await this.cliRunner.runPromptTurn({
+      ...(this.chatMode ? { chatMode: true } : {}),
       cliConfig: this.cliConfig,
       promptMessages: callOptions.prompt,
       ...(toolsInstruction ? { toolsInstruction } : {}),

@@ -8,6 +8,7 @@ import { CliAgentRunner, createCliLanguageModel } from './cli-agent-runner.js';
 /** Runtime context forwarded to {@link ModelRegistry.resolveLanguageModel} for CLI session wiring. */
 export interface LanguageModelRuntimeContext {
   cliSessionKey?: string;
+  chatMode?: boolean;
   worktreePath?: string;
   cliSessionId?: string;
   onCliSessionId?: (sessionKey: string, sessionId: string) => void;
@@ -136,6 +137,7 @@ export class ModelRegistry {
         return createCliLanguageModel({
           agent,
           cliRunner: this.cliAgentRunner,
+          ...(runtimeCtx?.chatMode ? { chatMode: true } : {}),
           ...(runtimeCtx?.cliSessionKey ? { cliSessionKey: runtimeCtx.cliSessionKey } : {}),
           ...(runtimeCtx?.worktreePath ? { worktreePath: runtimeCtx.worktreePath } : {}),
           ...(runtimeCtx?.cliSessionId ? { cliSessionId: runtimeCtx.cliSessionId } : {}),

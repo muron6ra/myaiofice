@@ -30,7 +30,7 @@ export interface ClassifyAndRouteParams {
 }
 
 export interface RoutingDecision {
-  route: 'DIRECT_REPLY' | 'ASSIGN_SPECIALIST' | 'ESCALATE_MANAGER';
+  route: 'CHAT' | 'DIRECT_REPLY' | 'ASSIGN_SPECIALIST' | 'ESCALATE_MANAGER';
   targetAgent?: AgentProfile;
   directReply?: string;
   reason: string;
@@ -45,6 +45,18 @@ const ROUTER_FORMAT_INSTRUCTION = [
   '- Use ASSIGN_SPECIALIST when a single specialist clearly owns the work, and include "targetAgentSlug" matching an active agent.',
   '- Use ESCALATE_MANAGER for multi-step, cross-cutting, ambiguous, or planning tasks.',
 ].join('\n');
+
+/** True when the message explicitly asks for a task (/gorev or /task, optionally after @mentions). */
+export function isTaskRequest(content: string): boolean {
+  return /^\s*(?:@[a-z0-9][a-z0-9_-]*\s+)*\/(?:gorev|görev|task)(?=\s|$)/i.test(content);
+}
+
+/** Removes the /gorev (or /task) command token, keeping @mentions and the goal text. */
+export function stripTaskCommand(content: string): string {
+  return content
+    .replace(/(^\s*(?:@[a-z0-9][a-z0-9_-]*\s+)*)\/(?:gorev|görev|task)(?=\s|$)\s*/i, '$1')
+    .trim();
+}
 
 function extractMentionedAgent(
   content: string,
@@ -85,6 +97,7 @@ export class RouterService {
   async classifyAndRoute(params: ClassifyAndRouteParams): Promise<RoutingDecision> {
     const activeAgents = this.agentRepo.listForProject(params.project.id, { activeOnly: true });
     const managerAgent = activeAgents.find((a) => a.roleKind === 'manager');
+    const taskRequested = isTaskRequest(params.content);
 
     // 1. Deterministic @mention / targetAgentSlug bypass (0 Router LLM calls)
     const explicitTarget = params.targetAgentSlug
@@ -92,6 +105,14 @@ export class RouterService {
       : extractMentionedAgent(params.content, activeAgents);
 
     if (explicitTarget && explicitTarget.roleKind !== 'router') {
+      if (!taskRequested) {
+        return {
+          route: 'CHAT',
+          targetAgent: explicitTarget,
+          reason: `Direct chat with ${explicitTarget.slug}`,
+          usedRouterLlm: false,
+        };
+      }
       if (explicitTarget.roleKind === 'manager') {
         return {
           route: 'ESCALATE_MANAGER',
@@ -108,12 +129,21 @@ export class RouterService {
       };
     }
 
-    // 2. Locate active router agent; escalate safely if absent
+    // 2. Locate active router agent
     const routerAgent = activeAgents.find((a) => a.roleKind === 'router');
-    if (!routerAgent) {
+    const chatAgent = managerAgent ?? routerAgent;
+    if (taskRequested) {
       return {
         route: 'ESCALATE_MANAGER',
         ...(managerAgent ? { targetAgent: managerAgent } : {}),
+        reason: 'Explicit /gorev task request',
+        usedRouterLlm: false,
+      };
+    }
+    if (!routerAgent) {
+      return {
+        route: 'CHAT',
+        ...(chatAgent ? { targetAgent: chatAgent } : {}),
         reason: 'No active router agent configured; escalating to manager',
         usedRouterLlm: false,
       };
@@ -163,8 +193,8 @@ export class RouterService {
       });
     } catch {
       return {
-        route: 'ESCALATE_MANAGER',
-        ...(managerAgent ? { targetAgent: managerAgent } : {}),
+        route: 'CHAT',
+        ...(chatAgent ? { targetAgent: chatAgent } : {}),
         reason: 'Fallback from router LLM invocation failure',
         usedRouterLlm: true,
       };
@@ -173,8 +203,8 @@ export class RouterService {
     const parsed = extractJsonObject(rawText);
     if (!parsed) {
       return {
-        route: 'ESCALATE_MANAGER',
-        ...(managerAgent ? { targetAgent: managerAgent } : {}),
+        route: 'CHAT',
+        ...(chatAgent ? { targetAgent: chatAgent } : {}),
         reason: 'Fallback from unparseable router output',
         usedRouterLlm: true,
         ...(ledgerEntry ? { ledgerEntry } : {}),
@@ -193,8 +223,8 @@ export class RouterService {
         typeof parsed.directReply === 'string' ? parsed.directReply.trim() : '';
       if (!directReply) {
         return {
-          route: 'ESCALATE_MANAGER',
-          ...(managerAgent ? { targetAgent: managerAgent } : {}),
+          route: 'CHAT',
+          ...(chatAgent ? { targetAgent: chatAgent } : {}),
           reason: 'Fallback from router DIRECT_REPLY missing directReply field',
           usedRouterLlm: true,
           ...(ledgerEntry ? { ledgerEntry } : {}),
@@ -216,8 +246,8 @@ export class RouterService {
       const matched = slug ? findAgentBySlug(activeAgents, slug) : undefined;
       if (!matched || matched.roleKind === 'router') {
         return {
-          route: 'ESCALATE_MANAGER',
-          ...(managerAgent ? { targetAgent: managerAgent } : {}),
+          route: 'CHAT',
+          ...(chatAgent ? { targetAgent: chatAgent } : {}),
           reason: 'Fallback from unknown or invalid targetAgentSlug in router output',
           usedRouterLlm: true,
           ...(ledgerEntry ? { ledgerEntry } : {}),

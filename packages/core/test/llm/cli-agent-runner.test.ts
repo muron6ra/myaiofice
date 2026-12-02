@@ -219,8 +219,8 @@ describe('@myaioffice/core CliAgentRunner, CliLanguageModel & CLI Discovery', ()
       expect(turn2.text).toBe('Turn 2 delta complete.');
       expect(calls).toHaveLength(2);
       const call2 = calls[1]!;
-      expect(call2.args).toContain('--resume');
-      expect(call2.args).toContain('agy-sess-101');
+      expect(call2.args).toContain('-c');
+      expect(call2.args).not.toContain('--resume');
 
       const promptArg2 = call2.args.find((a) => a.startsWith('-p='));
       expect(promptArg2).toBeDefined();
