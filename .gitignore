@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.next/
+.superpowers/
+.ai-office/
+*.db
+*.db-wal
+*.db-shm
+.env*
+PLAN.md

@@ -1,0 +1,23 @@
+{
+  "name": "myaioffice",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:daemon": "npm -w @myaioffice/daemon run dev",
+    "dev:web": "npm -w @myaioffice/web run dev",
+    "start:daemon": "npm -w @myaioffice/daemon run start",
+    "start:web": "npm -w @myaioffice/web run start"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}
