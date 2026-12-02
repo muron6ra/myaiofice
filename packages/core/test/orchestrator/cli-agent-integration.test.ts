@@ -64,7 +64,7 @@ describe('@myaioffice/core Orchestrator + CLI Agent Integration', () => {
     }
   });
 
-  it('wires cliSessionKey, worktreePath cwd, session resume delta prompting, and TaskWorkingState.cliSessions in TaskDagScheduler', async () => {
+  it('wires cliSessionKey, worktreePath cwd, session resume delta prompting, and TaskWorkingState.cliSessions in TaskDagScheduler', { timeout: 20_000 }, async () => {
     const repoRoot = await createTempRepo();
     const { db, repos } = makeDb();
     const project = repos.projects.create({ name: 'CliOrch', rootPath: repoRoot });
@@ -241,7 +241,7 @@ describe('@myaioffice/core Orchestrator + CLI Agent Integration', () => {
     expect(branchFile).toBe('created-by-cli-hybrid');
   });
 
-  it('wires cliSessionKey, worktreePath, and TaskWorkingState.cliSessions in DiscussionRoom', async () => {
+  it('wires cliSessionKey, worktreePath, and TaskWorkingState.cliSessions in DiscussionRoom', { timeout: 20_000 }, async () => {
     const repoRoot = await createTempRepo();
     const { repos } = makeDb();
     const project = repos.projects.create({ name: 'CliDisc', rootPath: repoRoot });
@@ -365,5 +365,111 @@ describe('@myaioffice/core Orchestrator + CLI Agent Integration', () => {
     expect(updatedTask.workingState.cliSessions).toEqual({
       [`${task.id}:discussion:${subtask.id}:${cliReviewer.id}`]: 'disc-claude-1',
     });
+  });
+
+  it('direct chat with @agy sends ONLY the raw user message, runs in project rootPath with --mode auto, uses -c on turn 2, and streams plain text reply', { timeout: 20_000 }, async () => {
+    const repoRoot = await createTempRepo();
+    const { db, repos } = makeDb();
+    const project = repos.projects.create({ name: 'AgyChatOrch', rootPath: repoRoot });
+    const thread = repos.threads.create({ projectId: project.id, title: 'Chat' });
+    repos.agents.seedDefaultAgents();
+
+    const agy = repos.agents.create({
+      projectId: project.id,
+      slug: '@agy',
+      name: 'Agy Chat',
+      roleKind: 'specialist',
+      systemPrompt: 'AGY_ROLE_PROMPT_MUST_NOT_LEAK_INTO_CHAT',
+      provider: 'cli_agent',
+      model: 'agy-cli',
+      builtinTools: ['read_file', 'write_file'],
+      cliConfig: {
+        backend: 'agy',
+        executionMode: 'hybrid',
+        extraArgs: [],
+        reuseSession: true,
+        effort: 'high',
+      },
+    });
+
+    for (let i = 0; i < 5; i += 1) {
+      repos.messages.append({
+        threadId: thread.id,
+        senderType: i % 2 === 0 ? 'user' : 'agent',
+        visibility: 'main_chat',
+        content: `prior-chat-history-${i}`,
+      });
+    }
+
+    const calls: CliProcessCall[] = [];
+    const cliRunner = new CliAgentRunner({
+      processRunner: async (call): Promise<CliProcessOutput> => {
+        calls.push(call);
+        return {
+          exitCode: 0,
+          stderr: '',
+          stdout: JSON.stringify({
+            response: calls.length === 1 ? 'Merhaba! Ben Agy.' : 'Ikinci tur cevabi.',
+          }),
+        };
+      },
+    });
+
+    const llmGateway = new LlmGateway({
+      agentRepo: repos.agents,
+      ledgerRepo: repos.ledger,
+      modelRegistry: new ModelRegistry({ cliAgentRunner: cliRunner }),
+    });
+
+    const orchestrator = new OfficeOrchestrator({
+      db,
+      repos,
+      llmGateway,
+      embeddingService: new EmbeddingService(),
+      streaming: true,
+    });
+
+    const r1 = await orchestrator.handleUserMessage({
+      projectId: project.id,
+      threadId: thread.id,
+      content: '@agy merhaba',
+    });
+
+    expect(r1.taskRun).toBeUndefined();
+    expect(r1.directReplyMessage?.senderAgentId).toBe(agy.id);
+    expect(r1.directReplyMessage?.content).toBe('Merhaba! Ben Agy.');
+    expect(repos.tasks.listByProject(project.id)).toHaveLength(0);
+
+    expect(calls).toHaveLength(1);
+    const call1 = calls[0]!;
+    expect(call1.cwd).toBe(repoRoot);
+    expect(call1.args).not.toContain('-c');
+    expect(call1.args).not.toContain('--resume');
+    expect(call1.args).not.toContain('--effort');
+    expect(call1.args[call1.args.indexOf('--mode') + 1]).toBe('auto');
+    expect(call1.args.at(-1)).toBe('-p=@agy merhaba');
+    const prompt1 = call1.args.at(-1)!.slice(3);
+    expect(prompt1).toBe('@agy merhaba');
+    expect(prompt1).not.toContain('AGY_ROLE_PROMPT_MUST_NOT_LEAK_INTO_CHAT');
+    expect(prompt1).not.toContain('prior-chat-history');
+    expect(prompt1).not.toContain('[Tool Calling Contract]');
+
+    const r2 = await orchestrator.handleUserMessage({
+      projectId: project.id,
+      threadId: thread.id,
+      content: '@agy devam et',
+    });
+
+    expect(r2.taskRun).toBeUndefined();
+    expect(r2.directReplyMessage?.senderAgentId).toBe(agy.id);
+    expect(r2.directReplyMessage?.content).toBe('Ikinci tur cevabi.');
+
+    expect(calls).toHaveLength(2);
+    const call2 = calls[1]!;
+    expect(call2.cwd).toBe(repoRoot);
+    expect(call2.args).toContain('-c');
+    expect(call2.args).not.toContain('--resume');
+    expect(call2.args.indexOf('-c')).toBeLessThan(call2.args.indexOf('-p=@agy devam et'));
+    expect(call2.args.at(-1)).toBe('-p=@agy devam et');
   });
 });

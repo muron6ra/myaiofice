@@ -458,7 +458,7 @@ export class OfficeOrchestrator {
         baseBranch,
         cbConfig,
         workingState: {
-          goal: input.content,
+          goal: taskGoal,
           decisions: [`Routed directly to ${decision.targetAgent.slug}: ${decision.reason}`],
           changedFiles: [],
         },
@@ -477,8 +477,8 @@ export class OfficeOrchestrator {
       const subtask = this.repos.tasks.createSubtask({
         taskRunId: taskRun.id,
         assignedAgentId: decision.targetAgent.id,
-        title: summarizeGoalTitle(input.content),
-        acceptanceCriteria: input.content,
+        title: summarizeGoalTitle(taskGoal),
+        acceptanceCriteria: taskGoal,
         dependsOnIds: [],
         status: 'READY',
       });
@@ -502,7 +502,7 @@ export class OfficeOrchestrator {
       baseBranch,
       cbConfig,
       workingState: {
-        goal: input.content,
+        goal: taskGoal,
         decisions: [`Escalated to manager: ${decision.reason}`],
         changedFiles: [],
       },
@@ -522,7 +522,7 @@ export class OfficeOrchestrator {
       needsPlanning: true,
       project,
       threadId: thread.id,
-      userGoal: input.content,
+      userGoal: taskGoal,
     });
 
     return { userMessage, taskRun };
@@ -540,17 +540,19 @@ export class OfficeOrchestrator {
   ): Promise<MessageRecord> {
     const isCli = agent.provider === 'cli_agent';
     const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
-    if (!isCli) {
+    if (isCli) {
+      messages.push({ role: 'user', content });
+    } else {
       const history = this.repos.messages
         .listRecent(threadId, 4, 'main_chat')
         .filter((m) => m.content.trim().length > 0);
       for (const m of history) {
         messages.push({ role: m.senderType === 'user' ? 'user' : 'assistant', content: m.content });
       }
-    }
-    const last = messages.at(-1);
-    if (!last || last.role !== 'user' || last.content !== content) {
-      messages.push({ role: 'user', content });
+      const last = messages.at(-1);
+      if (!last || last.role !== 'user' || last.content !== content) {
+        messages.push({ role: 'user', content });
+      }
     }
     const turnParams = {
       agentId: agent.id,
@@ -559,7 +561,7 @@ export class OfficeOrchestrator {
       chatMode: true,
       cliSessionKey: `chat:${threadId}:${agent.id}`,
       worktreePath: project.rootPath,
-      messages: isCli ? [{ role: 'user' as const, content }] : messages,
+      messages,
       maxSteps: 1,
       ...(this.shutdownController.signal ? { abortSignal: this.shutdownController.signal } : {}),
     };

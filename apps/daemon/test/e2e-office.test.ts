@@ -1835,7 +1835,7 @@ describe('MyAiOffice Full-Stack E2E Office Verification', () => {
   );
 
   it(
-    'Scenario 8: local CLI agent (agy hybrid, reuseSession) --resume delta prompting & PolicyGate enforcement',
+    'Scenario 8: local CLI agent (agy hybrid, reuseSession) -c delta prompting & PolicyGate enforcement',
     { timeout: 30_000 },
     async () => {
       const repoPath = await createTempGitRepo('cli-agent-repo');
@@ -2009,7 +2009,7 @@ describe('MyAiOffice Full-Stack E2E Office Verification', () => {
       const completed = await handle.context.orchestrator.waitForTask(taskId);
       expect(completed.status).toBe('COMPLETED');
 
-      // Verify Turn 1 received full context (no --resume), Turn 2 & Turn 3 used --resume <sessionId> + delta prompt
+      // Verify Turn 1 received full context (no --resume/-c), Turn 2 & Turn 3 used -c + delta prompt
       expect(cliCalls).toHaveLength(3);
       const call1 = cliCalls[0]!;
       const call2 = cliCalls[1]!;

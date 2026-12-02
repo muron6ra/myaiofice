@@ -79,7 +79,7 @@ function extractMentionedAgent(
 
 /**
  * Routes user messages deterministically on `@mention` or via a compact Router LLM turn.
- * Always falls back safely to `ESCALATE_MANAGER` on malformed or invalid Router LLM outputs.
+ * Messages without `/gorev` (`@agent msg` or router fallbacks) route to direct `CHAT` without creating a task.
  */
 export class RouterService {
   private readonly agentRepo: AgentRepo;
@@ -144,7 +144,7 @@ export class RouterService {
       return {
         route: 'CHAT',
         ...(chatAgent ? { targetAgent: chatAgent } : {}),
-        reason: 'No active router agent configured; escalating to manager',
+        reason: 'No active router agent configured; using direct chat',
         usedRouterLlm: false,
       };
     }
@@ -282,8 +282,8 @@ export class RouterService {
     }
 
     return {
-      route: 'ESCALATE_MANAGER',
-      ...(managerAgent ? { targetAgent: managerAgent } : {}),
+      route: 'CHAT',
+      ...(chatAgent ? { targetAgent: chatAgent } : {}),
       reason: 'Fallback from unrecognized route in router output',
       usedRouterLlm: true,
       ...(ledgerEntry ? { ledgerEntry } : {}),

@@ -48,6 +48,8 @@ MyAiOfice/
 - **Sohbet (varsayılan):** `@agy merhaba` veya düz mesaj doğrudan sohbettir; görev, worktree, DAG veya araç şeması oluşmaz. Modele yalnızca mesajınız gider (API sağlayıcılarda son 4 sohbet mesajı eklenir; CLI ajanlarda oturum sürekliliği `-c` ile sağlanır).
 - **Görev:** Planlama sizin tetiklemenizle başlar: `/gorev <iş>` veya `/task <iş>` (`@ajan /gorev ...` ile belirli ajana atanır). Router kod/dosya işi olarak sınıflandırırsa da görev başlar.
 
+---
+
 ## Gereksinimler
 
 - **Node.js** `>= 22` (Node 26 LTS üzerinde yerleşik `node:sqlite` + FTS5 ile ek C++ derleyici gerektirmeden çalışır)

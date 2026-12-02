@@ -354,7 +354,10 @@ function buildFinalMessages<TOOLS extends ToolSet>(
   params: LlmTurnParams<TOOLS>,
 ): CoreMessage[] {
   if (params.chatMode) {
-    return [...(params.messages ?? [])];
+    const chatMsgs: CoreMessage[] =
+      params.messages ??
+      (params.prompt !== undefined ? [{ role: 'user', content: params.prompt }] : []);
+    return chatMsgs.filter((m) => m.role !== 'system');
   }
   const systemMessages = buildNormalizedSystemMessages(agent, params);
   const chatMessages: CoreMessage[] =
@@ -642,8 +645,8 @@ export class LlmGateway {
       result = await generateText({
         model,
         messages,
-        ...(params.tools ? { tools: params.tools } : {}),
-        ...(params.toolChoice ? { toolChoice: params.toolChoice } : {}),
+        ...(!params.chatMode && params.tools ? { tools: params.tools } : {}),
+        ...(!params.chatMode && params.toolChoice ? { toolChoice: params.toolChoice } : {}),
         ...(params.maxSteps !== undefined ? { maxSteps: params.maxSteps } : {}),
         ...(params.maxTokens !== undefined ? { maxTokens: params.maxTokens } : {}),
         temperature,
@@ -731,8 +734,8 @@ export class LlmGateway {
     const streamResult = streamText({
       model,
       messages,
-      ...(params.tools ? { tools: params.tools } : {}),
-      ...(params.toolChoice ? { toolChoice: params.toolChoice } : {}),
+      ...(!params.chatMode && params.tools ? { tools: params.tools } : {}),
+      ...(!params.chatMode && params.toolChoice ? { toolChoice: params.toolChoice } : {}),
       ...(params.maxSteps !== undefined ? { maxSteps: params.maxSteps } : {}),
       ...(params.maxTokens !== undefined ? { maxTokens: params.maxTokens } : {}),
       temperature,

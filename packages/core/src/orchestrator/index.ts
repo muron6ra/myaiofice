@@ -7,6 +7,8 @@ export {
 } from './circuit-breaker.js';
 export {
   RouterService,
+  isTaskRequest,
+  stripTaskCommand,
   type ClassifyAndRouteParams,
   type RouterServiceDeps,
   type RoutingDecision,

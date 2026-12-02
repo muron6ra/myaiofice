@@ -746,10 +746,14 @@ export function buildCliInvocation(params: BuildCliInvocationParams): CliInvocat
       } else {
         sessionId = null;
       }
-      args.push(
-        '--approval-mode',
-        cliConfig.executionMode === 'hybrid' ? 'plan' : 'auto_edit',
-      );
+      if (!chatMode) {
+        args.push(
+          '--approval-mode',
+          cliConfig.executionMode === 'hybrid' ? 'plan' : 'auto_edit',
+        );
+      } else if (cliConfig.executionMode === 'autonomous_subprocess') {
+        args.push('--approval-mode', 'auto_edit');
+      }
       args.push(...extraArgs);
       break;
     }
@@ -764,12 +768,16 @@ export function buildCliInvocation(params: BuildCliInvocationParams): CliInvocat
       if (cliConfig.subModel) {
         args.push('--model', cliConfig.subModel);
       }
-      if (cliConfig.reuseSession && existingSessionId) {
-        args.push('--resume', existingSessionId);
+      if (cliConfig.reuseSession) {
+        if (existingSessionId) {
+          args.push('--resume', existingSessionId);
+        } else if (params.continueSession) {
+          args.push('--continue');
+        }
       }
-      if (cliConfig.executionMode === 'hybrid') {
+      if (!chatMode && cliConfig.executionMode === 'hybrid') {
         args.push('--permission-mode', 'plan');
-      } else {
+      } else if (cliConfig.executionMode === 'autonomous_subprocess') {
         args.push('--dangerously-skip-permissions');
       }
       args.push(...extraArgs);
@@ -2008,7 +2016,7 @@ export class CliLanguageModel implements LanguageModelV1 {
       toolsInstruction = built.fullInstruction;
       compactToolsReminder = built.compactReminder;
       toolsSignature = built.signature;
-    } else if (callOptions.mode.type === 'object-json' && callOptions.mode.schema) {
+    } else if (!this.chatMode && callOptions.mode.type === 'object-json' && callOptions.mode.schema) {
       toolsInstruction = [
         'Respond ONLY with a single valid JSON object conforming to this JSON schema:',
         JSON.stringify(callOptions.mode.schema),

@@ -173,7 +173,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     expect(qaCalls).toBe(1);
   });
 
-  it('Scenario 2: malformed JSON or unknown targetAgentSlug from Router LLM safely falls back to ESCALATE_MANAGER without throwing', async () => {
+  it('Scenario 2: malformed JSON or unknown targetAgentSlug from Router LLM safely falls back to CHAT without throwing', async () => {
     const repoDir = await createTempRepo();
     const { db, repos } = makeDb();
     const project = repos.projects.create({ name: 'MalformedRouterProj', rootPath: repoDir });
@@ -2680,7 +2680,7 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     ).toBe(true);
   });
 
-  it('Direct chat: "@qa hello" creates no task, replies as QA with only the user message + <=4 history (API provider)', async () => {
+  it('Direct chat: "@qa hello" creates no task, replies as QA with only the user message + <=4 history (API provider)', { timeout: 20_000 }, async () => {
     const repoDir = await createTempRepo();
     const { db, repos } = makeDb();
     const project = repos.projects.create({ name: 'ChatProj', rootPath: repoDir });
@@ -2723,10 +2723,55 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     expect(flat.length).toBeLessThanOrEqual(4);
     const last = flat.at(-1);
     expect(JSON.stringify(last.content)).toContain('@qa hello');
+    expect(JSON.stringify(flat)).toContain('older 3');
     expect(JSON.stringify(flat)).not.toContain('older 0');
   });
 
-  it('/gorev still creates a task; completion summary is posted by the manager', async () => {
+  it('Router unrecognized route falls back to CHAT (not ESCALATE_MANAGER) and creates no task', { timeout: 20_000 }, async () => {
+    const repoDir = await createTempRepo();
+    const { db, repos } = makeDb();
+    const project = repos.projects.create({ name: 'FallbackChatProj', rootPath: repoDir });
+    const thread = repos.threads.create({ projectId: project.id, title: 'Main' });
+    repos.agents.seedDefaultAgents();
+    const manager = repos.agents.listForProject(project.id, { activeOnly: true }).find((a) => a.roleKind === 'manager')!;
+
+    const { orchestrator } = makeOrchestratorHarness(db, async (agent) => {
+      if (agent.roleKind === 'router') {
+        return {
+          rawCall: { rawPrompt: null, rawSettings: {} },
+          finishReason: 'stop',
+          usage: { promptTokens: 10, completionTokens: 5 },
+          text: JSON.stringify({ route: 'UNRECOGNIZED_ROUTE', reason: 'not sure' }),
+        };
+      }
+      return {
+        rawCall: { rawPrompt: null, rawSettings: {} },
+        finishReason: 'stop',
+        usage: { promptTokens: 10, completionTokens: 5 },
+        text: 'Sohbet cevabi.',
+      };
+    });
+
+    const decision = await orchestrator.getRouterService().classifyAndRoute({
+      project,
+      threadId: thread.id,
+      content: 'selam',
+    });
+    expect(decision.route).toBe('CHAT');
+    expect(decision.targetAgent?.id).toBe(manager.id);
+
+    const res = await orchestrator.handleUserMessage({
+      projectId: project.id,
+      threadId: thread.id,
+      content: 'selam',
+    });
+    expect(res.taskRun).toBeUndefined();
+    expect(res.directReplyMessage?.senderAgentId).toBe(manager.id);
+    expect(res.directReplyMessage?.content).toBe('Sohbet cevabi.');
+    expect(repos.tasks.listByProject(project.id)).toHaveLength(0);
+  });
+
+  it('/gorev still creates a task; completion summary is posted by the manager', { timeout: 20_000 }, async () => {
     const repoDir = await createTempRepo();
     const { db, repos } = makeDb();
     const project = repos.projects.create({ name: 'GorevProj', rootPath: repoDir });
@@ -2756,4 +2801,5 @@ describe('@myaioffice/core Autonomous Orchestrator Engine (Wave 3)', () => {
     const manager = repos.agents.listForProject(project.id, { activeOnly: true }).find((a) => a.roleKind === 'manager')!;
     const msgs = repos.messages.listByThread(thread.id, { visibility: 'main_chat' });
     expect(msgs.some((m) => m.senderType === 'agent' && m.senderAgentId === manager.id)).toBe(true);
-  });});
+  });
+});

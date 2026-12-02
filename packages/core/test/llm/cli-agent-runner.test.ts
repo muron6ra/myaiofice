@@ -126,7 +126,7 @@ describe('@myaioffice/core CliAgentRunner, CliLanguageModel & CLI Discovery', ()
   });
 
   describe('Session Reuse, Delta Prompting & CLI Flag Building', () => {
-    it('sends full Layer 1-3 context on turn 1 for agy hybrid, then passes --resume and ONLY delta prompt on turn 2', async () => {
+    it('sends full Layer 1-3 context on turn 1 for agy hybrid, then passes -c and ONLY delta prompt on turn 2', async () => {
       const { repos } = makeDb();
       const project = repos.projects.create({ name: 'AgyProj', rootPath: makeTempDir() });
       const agent = makeCliAgent(repos, {
