@@ -25,6 +25,10 @@
 - **MCP Merkezi & Uzaktan Bildirimler:**
   - Rol bazlı `stdio`, `SSE` ve `Streamable HTTP` MCP sunucuları.
   - Masaüstü bildirimleri, Webhook ve Telegram Bot entegrasyonu (onay/red desteği).
+- **Basit Mod (Yerel-Öncelikli Öğrenme Modu):**
+  - Üst bardan tek tuşla açılır; yalnızca yerel modellerle (**Ollama** ve yerel CLI ajanları: `agy`, `gemini`, `claude`, `codex`, `custom`) çalışır.
+  - Sağ panelde canlı 4 adımlı **Orkestratör Akışı** (`Girdi` → `Yönlendirme (@router)` → `Yerel Ajan & Araçlar` → `Sonuç`) ile AI ajan mantığını adım adım gösterir.
+  - Projede henüz yerel ajan yoksa tespit edilen yerel motorlarla **Tek Tıkla Yerel Ekibi Kur** kurulum kartını sunar.
 
 ---
 
@@ -73,6 +77,71 @@ npm run dev:web
 ```
 
 Tarayıcıda **`http://127.0.0.1:3000`** adresini açıp **"Yerel Proje Bağla"** ile bir klasör seçtikten sonra çalışanlarınızı düzenleyebilirsiniz.
+
+---
+
+## Yerel CLI Ajanları ve Ollama Kurulumu
+
+MyAiOffice'in **Basit Mod** veya **Yerel CLI Ajanı** sağlayıcılarıyla çalışması için aşağıdaki araçlardan dilediklerinizi kurup terminalde ilk giriş (login) işlemini bir kez tamamlamanız yeterlidir. Sistem kurulu CLI araçlarını ve çalışan Ollama modellerini otomatik algılar.
+
+### Antigravity CLI (`agy`)
+
+- **Windows (PowerShell):**
+  ```powershell
+  irm https://antigravity.google/cli/install.ps1 | iex
+  ```
+- **macOS / Linux:**
+  ```bash
+  curl -fsSL https://antigravity.google/cli/install.sh | bash
+  ```
+- **İlk çalıştırma ve giriş:** Terminalde `agy` komutunu çalıştırıp tarayıcı üzerinden Google hesabınızla oturum açın.
+
+### OpenAI Codex CLI (`codex`)
+
+- **Kurulum (npm):**
+  ```powershell
+  npm install -g @openai/codex
+  ```
+- **Doğrulama ve giriş:**
+  ```powershell
+  codex --version
+  codex
+  ```
+  *(İlk çalıştırmada ChatGPT hesabınız veya OpenAI API anahtarınız ile giriş yapmanız istenir.)*
+
+### Claude Code CLI (`claude`)
+
+- **Windows (PowerShell — önerilen):** *(Ön koşul: Git for Windows kurulu olmalıdır)*
+  ```powershell
+  irm https://claude.ai/install.ps1 | iex
+  ```
+- **macOS / Linux:**
+  ```bash
+  curl -fsSL https://claude.ai/install.sh | bash
+  ```
+- **Alternatif kurulum (npm):**
+  ```powershell
+  npm install -g @anthropic-ai/claude-code
+  ```
+- **Doğrulama ve giriş:**
+  ```powershell
+  claude --version
+  claude
+  ```
+  *(Claude hesabınızla giriş yapın.)*
+
+### Gemini CLI (`gemini`) *(opsiyonel)*
+
+```powershell
+npm install -g @google/gemini-cli
+```
+
+### Ollama (Yerel LLM) *(opsiyonel)*
+
+```powershell
+ollama serve
+ollama pull qwen2.5-coder:7b
+```
 
 ---
 
