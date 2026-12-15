@@ -114,6 +114,7 @@ export const PostMessageInputSchema = z.object({
   content: nonEmptyTrimmedSchema,
   targetAgentSlug: agentSlugSchema.optional(),
   circuitBreakerMode: CircuitBreakerModeSchema.optional(),
+  localOnly: z.boolean().optional(),
 });
 export type PostMessageInput = z.infer<typeof PostMessageInputSchema>;
 

@@ -12,7 +12,7 @@ import type {
   TaskRun,
   WsServerEvent,
 } from '@myaioffice/shared';
-import { TaskDiffResponseSchema } from '@myaioffice/shared';
+import { TaskDiffResponseSchema, isLocalProvider } from '@myaioffice/shared';
 import {
   OfficeDatabase,
   createRepositories,
@@ -76,6 +76,7 @@ export interface HandleUserMessageInput {
   content: string;
   targetAgentSlug?: string;
   circuitBreakerMode?: 'enabled' | 'disabled';
+  localOnly?: boolean;
 }
 
 export interface HandleUserMessageResult {
@@ -408,7 +409,14 @@ export class OfficeOrchestrator {
       threadId: thread.id,
       content: input.content,
       targetAgentSlug: input.targetAgentSlug,
+      localOnly: input.localOnly,
     });
+
+    if (input.localOnly && decision.targetAgent && !isLocalProvider(decision.targetAgent.provider)) {
+      throw new Error(
+        `Basit Mod yalnızca yerel (Ollama veya Yerel CLI) ajanlarla çalışır. "${decision.targetAgent.slug}" bulut sağlayıcı (${decision.targetAgent.provider}) kullanıyor.`,
+      );
+    }
 
     if (decision.route === 'CHAT') {
       if (!decision.targetAgent) {
@@ -523,6 +531,7 @@ export class OfficeOrchestrator {
       project,
       threadId: thread.id,
       userGoal: taskGoal,
+      ...(input.localOnly ? { localOnly: true } : {}),
     });
 
     return { userMessage, taskRun };
@@ -1383,6 +1392,7 @@ export class OfficeOrchestrator {
       project: ProjectConfig;
       threadId: string;
       userGoal: string;
+      localOnly?: boolean;
     },
   ): Promise<TaskRun> {
     const existing = this.activeRuns.get(taskRunId);
@@ -1412,6 +1422,7 @@ export class OfficeOrchestrator {
             threadId: planning.threadId,
             taskRun: currentTask,
             userGoal: planning.userGoal,
+            ...(planning.localOnly ? { localOnly: true } : {}),
           });
           const running = this.repos.tasks.updateTaskStatus(taskRunId, 'RUNNING');
           if (running) {

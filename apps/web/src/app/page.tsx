@@ -1,21 +1,22 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type {
-  ApprovalRequest,
-  AgentProfile,
-  CreateAgentInput,
-  CreateMcpServerInput,
-  CreateProjectInput,
-  PostMessageInput,
-  ResolveApprovalInput,
-  TaskRun,
-  TaskStatus,
-  UpdateAgentInput,
-  UpdateMcpServerInput,
-  UpdateNotificationSettingsInput,
-  UpdateTaskCircuitBreakerInput,
-  WsToolTraceEvent,
+import {
+  isLocalProvider,
+  type ApprovalRequest,
+  type AgentProfile,
+  type CreateAgentInput,
+  type CreateMcpServerInput,
+  type CreateProjectInput,
+  type PostMessageInput,
+  type ResolveApprovalInput,
+  type TaskRun,
+  type TaskStatus,
+  type UpdateAgentInput,
+  type UpdateMcpServerInput,
+  type UpdateNotificationSettingsInput,
+  type UpdateTaskCircuitBreakerInput,
+  type WsToolTraceEvent,
 } from '@myaioffice/shared';
 import {
   AlertCircle,
@@ -35,6 +36,7 @@ import {
   McpServersModal,
   ModelRoleEditorModal,
   ProjectSwitcherModal,
+  SimpleLocalSetupBanner,
 } from '@/components/agents';
 import {
   ApprovalBanner,
@@ -43,6 +45,7 @@ import {
 } from '@/components/approvals';
 import { MentionInput, UnifiedChatStream } from '@/components/chat';
 import {
+  AgentFlowInspector,
   CircuitBreakerToggle,
   TaskDagVisualizer,
   TokenCostBar,
@@ -177,6 +180,8 @@ export default function HomePage() {
   const metrics = useOfficeStore((s) => s.metrics);
   const notificationSettings = useOfficeStore((s) => s.notificationSettings);
   const cliBackends = useOfficeStore((s) => s.cliBackends);
+  const ollamaDiscovery = useOfficeStore((s) => s.ollamaDiscovery);
+  const uiMode = useOfficeStore((s) => s.uiMode);
   const wsConnected = useOfficeStore((s) => s.wsConnected);
   const loading = useOfficeStore((s) => s.loading);
   const error = useOfficeStore((s) => s.error);
@@ -199,6 +204,8 @@ export default function HomePage() {
   const resolveApproval = useOfficeStore((s) => s.resolveApproval);
   const updateNotificationSettings = useOfficeStore((s) => s.updateNotificationSettings);
   const fetchCliBackends = useOfficeStore((s) => s.fetchCliBackends);
+  const fetchOllamaModels = useOfficeStore((s) => s.fetchOllamaModels);
+  const toggleUiMode = useOfficeStore((s) => s.toggleUiMode);
   const clearError = useOfficeStore((s) => s.clearError);
 
   const [projectModalOpen, setProjectModalOpen] = useState(false);
@@ -309,6 +316,13 @@ export default function HomePage() {
           activeTask.threadId === activeThreadId),
     );
   }, [toolTracesByTask, activeThreadId, activeTask]);
+
+  const isSimpleMode = uiMode === 'simple';
+
+  const localAgents = useMemo(
+    () => agents.filter((agent) => isLocalProvider(agent.provider)),
+    [agents],
+  );
 
   const liveInspectingApproval = useMemo(() => {
     if (!inspectingApproval) {
@@ -467,6 +481,10 @@ export default function HomePage() {
     [deleteMcpServer],
   );
 
+  const handleRefreshLocalEngines = useCallback(async () => {
+    await Promise.all([fetchCliBackends(), fetchOllamaModels()]);
+  }, [fetchCliBackends, fetchOllamaModels]);
+
   const handleOpenCreateAgent = useCallback(() => {
     setMobileRosterOpen(false);
     setEditingAgent(null);
@@ -474,7 +492,10 @@ export default function HomePage() {
     if (useOfficeStore.getState().cliBackends.length === 0) {
       void fetchCliBackends();
     }
-  }, [fetchCliBackends]);
+    if (useOfficeStore.getState().ollamaDiscovery === null) {
+      void fetchOllamaModels();
+    }
+  }, [fetchCliBackends, fetchOllamaModels]);
 
   const handleEditAgent = useCallback(
     (agent: AgentProfile) => {
@@ -484,8 +505,11 @@ export default function HomePage() {
       if (useOfficeStore.getState().cliBackends.length === 0) {
         void fetchCliBackends();
       }
+      if (useOfficeStore.getState().ollamaDiscovery === null) {
+        void fetchOllamaModels();
+      }
     },
-    [fetchCliBackends],
+    [fetchCliBackends, fetchOllamaModels],
   );
 
   const handleOpenNotifications = useCallback(() => {
@@ -520,6 +544,10 @@ export default function HomePage() {
       workingAgentIds={workingAgentIds}
       subtasks={activeSubtasks}
       streamingByAgent={streamingByAgent}
+      simpleMode={isSimpleMode}
+      cliBackends={cliBackends}
+      ollamaDiscovery={ollamaDiscovery}
+      onRefreshLocalEngines={() => void handleRefreshLocalEngines()}
       onOpenProjectSwitcher={() => {
         setMobileRosterOpen(false);
         setProjectModalOpen(true);
@@ -544,6 +572,8 @@ export default function HomePage() {
           wsConnected={wsConnected}
           onOpenNotifications={handleOpenNotifications}
           activeProjectName={activeProject?.name ?? null}
+          uiMode={uiMode}
+          onToggleUiMode={toggleUiMode}
         />
 
         {projects.length > 0 ? (
@@ -565,7 +595,7 @@ export default function HomePage() {
               className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-700 xl:hidden"
             >
               <PanelRight className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-              <span>Otonomi & DAG</span>
+              <span>{isSimpleMode ? 'Ajan Akışı' : 'Otonomi & DAG'}</span>
             </button>
           </div>
         ) : null}
@@ -691,6 +721,19 @@ export default function HomePage() {
               </div>
             ) : null}
 
+            {isSimpleMode && localAgents.length === 0 ? (
+              <SimpleLocalSetupBanner
+                projectId={activeProjectId}
+                agents={agents}
+                cliBackends={cliBackends}
+                ollamaDiscovery={ollamaDiscovery}
+                onRefreshLocalEngines={handleRefreshLocalEngines}
+                onUpdateAgent={updateAgent}
+                onCreateAgent={createAgent}
+                onOpenAddCustomAgent={handleOpenCreateAgent}
+              />
+            ) : null}
+
             <div className="flex min-h-0 flex-1 flex-col">
               <UnifiedChatStream
                 messages={activeMessages}
@@ -701,6 +744,7 @@ export default function HomePage() {
                 activeTaskId={activeTask?.id ?? null}
                 activeProjectName={activeProject?.name ?? null}
                 hasActiveThread={Boolean(activeThreadId)}
+                simpleMode={isSimpleMode}
                 onSelectPrompt={(prompt) => setDraftText(prompt)}
               />
             </div>
@@ -713,6 +757,7 @@ export default function HomePage() {
                 defaultCircuitBreakerMode={
                   activeTask?.cbConfig.mode ?? activeProject?.defaultCbConfig.mode
                 }
+                simpleMode={isSimpleMode}
                 isSending={sendingMessage}
                 draftText={draftText}
                 onDraftChange={setDraftText}
@@ -721,19 +766,34 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* Right Column: Autonomy, DAG & Safety Console */}
+          {/* Right Column: Flow Inspector (Simple) or Autonomy Console (Advanced) */}
           <aside
-            aria-label="Otonomi, DAG ve Güvenlik Konsolu"
+            aria-label={
+              isSimpleMode
+                ? 'Orkestratör Akışı ve Öğrenme Paneli'
+                : 'Otonomi, DAG ve Güvenlik Konsolu'
+            }
             className="hidden w-96 shrink-0 overflow-y-auto border-l border-slate-800 bg-slate-950/90 p-4 xl:block"
           >
-            <AutonomyConsoleContent
-              projectTasks={projectTasks}
-              activeTask={activeTask}
-              activeSubtasks={activeSubtasks}
-              agents={agents}
-              onSelectTask={selectTask}
-              onUpdateCircuitBreaker={handleUpdateCircuitBreaker}
-            />
+            {isSimpleMode ? (
+              <AgentFlowInspector
+                messages={activeMessages}
+                toolTraces={activeThreadTraces}
+                streamingByAgent={streamingByAgent}
+                agents={agents}
+                activeTask={activeTask}
+                activeSubtasks={activeSubtasks}
+              />
+            ) : (
+              <AutonomyConsoleContent
+                projectTasks={projectTasks}
+                activeTask={activeTask}
+                activeSubtasks={activeSubtasks}
+                agents={agents}
+                onSelectTask={selectTask}
+                onUpdateCircuitBreaker={handleUpdateCircuitBreaker}
+              />
+            )}
           </aside>
         </main>
       )}
@@ -778,7 +838,7 @@ export default function HomePage() {
           <div className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-slate-800 bg-slate-950 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Otonomi & DAG Konsolu
+                {isSimpleMode ? 'Orkestratör Akışı' : 'Otonomi & DAG Konsolu'}
               </span>
               <button
                 type="button"
@@ -790,14 +850,25 @@ export default function HomePage() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4">
-              <AutonomyConsoleContent
-                projectTasks={projectTasks}
-                activeTask={activeTask}
-                activeSubtasks={activeSubtasks}
-                agents={agents}
-                onSelectTask={selectTask}
-                onUpdateCircuitBreaker={handleUpdateCircuitBreaker}
-              />
+              {isSimpleMode ? (
+                <AgentFlowInspector
+                  messages={activeMessages}
+                  toolTraces={activeThreadTraces}
+                  streamingByAgent={streamingByAgent}
+                  agents={agents}
+                  activeTask={activeTask}
+                  activeSubtasks={activeSubtasks}
+                />
+              ) : (
+                <AutonomyConsoleContent
+                  projectTasks={projectTasks}
+                  activeTask={activeTask}
+                  activeSubtasks={activeSubtasks}
+                  agents={agents}
+                  onSelectTask={selectTask}
+                  onUpdateCircuitBreaker={handleUpdateCircuitBreaker}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -820,6 +891,8 @@ export default function HomePage() {
         projectId={activeProjectId}
         mcpServers={mcpServers}
         cliBackends={cliBackends}
+        localOnly={isSimpleMode}
+        ollamaModels={ollamaDiscovery?.models}
         onClose={() => {
           setAgentModalOpen(false);
           setEditingAgent(null);

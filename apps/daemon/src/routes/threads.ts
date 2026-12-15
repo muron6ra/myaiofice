@@ -94,6 +94,7 @@ export function registerThreadRoutes(app: FastifyInstance, ctx: DaemonContext): 
       content: input.content,
       targetAgentSlug: input.targetAgentSlug,
       circuitBreakerMode: input.circuitBreakerMode,
+      localOnly: input.localOnly,
     });
 
     return reply.status(201).send({

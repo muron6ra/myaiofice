@@ -13,6 +13,15 @@ export const LLM_PROVIDERS = [
 ] as const;
 export type LlmProvider = (typeof LLM_PROVIDERS)[number];
 
+/** Local-only LLM provider identifiers that require no external cloud API keys. */
+export const LOCAL_LLM_PROVIDERS = ['ollama', 'cli_agent'] as const;
+export type LocalLlmProvider = (typeof LOCAL_LLM_PROVIDERS)[number];
+
+/** Returns true when a provider executes locally (Ollama or local CLI agent). */
+export function isLocalProvider(provider: LlmProvider): provider is LocalLlmProvider {
+  return provider === 'ollama' || provider === 'cli_agent';
+}
+
 /** Supported local CLI agent backends invoked via CliAgentRunner. */
 export const CLI_AGENT_BACKENDS = ['agy', 'gemini', 'claude', 'codex', 'custom'] as const;
 export type CliAgentBackend = (typeof CLI_AGENT_BACKENDS)[number];
@@ -319,4 +328,21 @@ export interface PolicyDecision {
   actionKind?: ApprovalActionKind;
   matchedRule?: string;
   subcommands?: string[];
+}
+
+/** Metadata describing an installed model discovered from a local Ollama server. */
+export interface OllamaModelInfo {
+  name: string;
+  size?: number;
+  parameterSize?: string;
+  quantizationLevel?: string;
+  modifiedAt?: string;
+}
+
+/** Result returned by local Ollama model discovery (`/api/tags`). */
+export interface OllamaDiscoveryResult {
+  available: boolean;
+  baseUrl: string;
+  models: OllamaModelInfo[];
+  error?: string;
 }

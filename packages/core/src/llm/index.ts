@@ -50,3 +50,8 @@ export {
   type LlmTurnParams,
   type LlmTurnResult,
 } from './llm-gateway.js';
+export {
+  discoverOllamaModels,
+  resolveOllamaApiBaseUrl,
+  type DiscoverOllamaModelsOptions,
+} from './ollama-discovery.js';

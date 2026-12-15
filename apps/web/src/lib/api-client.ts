@@ -11,6 +11,7 @@ import type {
   MessageRecord,
   MessageVisibility,
   NotificationSettingsDto,
+  OllamaDiscoveryResult,
   PostMessageInput,
   PostMessageResponseDto,
   ProjectConfig,
@@ -348,6 +349,10 @@ export class OfficeApiClient {
 
   listCliBackends(): Promise<CliBackendStatus[]> {
     return this.request<CliBackendStatus[]>('/api/system/cli-backends');
+  }
+
+  listOllamaModels(): Promise<OllamaDiscoveryResult> {
+    return this.request<OllamaDiscoveryResult>('/api/system/ollama-models');
   }
 }
 

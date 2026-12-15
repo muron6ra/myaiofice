@@ -9,6 +9,7 @@ import {
   DEFAULT_CIRCUIT_BREAKER_CONFIG,
   DEFAULT_PROTECTED_BRANCHES,
   LLM_PROVIDERS,
+  LOCAL_LLM_PROVIDERS,
   MCP_TOOL_POLICIES,
   MCP_TRANSPORTS,
   MEMORY_SOURCE_TYPES,
@@ -27,6 +28,8 @@ import {
   type McpServerConfig,
   type MemoryChunk,
   type MessageRecord,
+  type OllamaDiscoveryResult,
+  type OllamaModelInfo,
   type PolicyDecision,
   type ProjectConfig,
   type SubtaskNode,
@@ -51,6 +54,7 @@ export const maxContextTokensSchema = z.number().int().positive();
 
 export const RoleKindSchema = z.enum(ROLE_KINDS);
 export const LlmProviderSchema = z.enum(LLM_PROVIDERS);
+export const LocalLlmProviderSchema = z.enum(LOCAL_LLM_PROVIDERS);
 export const CliAgentBackendSchema = z.enum(CLI_AGENT_BACKENDS);
 export const CliExecutionModeSchema = z.enum(CLI_EXECUTION_MODES);
 export const CliEffortLevelSchema = z.enum(CLI_EFFORT_LEVELS);
@@ -288,6 +292,23 @@ export const PolicyDecisionSchema = z.object({
   subcommands: z.array(z.string()).optional(),
 });
 
+/** Validates local Ollama model metadata entries. */
+export const OllamaModelInfoSchema = z.object({
+  name: nonEmptyTrimmedSchema,
+  size: nonNegativeIntSchema.optional(),
+  parameterSize: nonEmptyTrimmedSchema.optional(),
+  quantizationLevel: nonEmptyTrimmedSchema.optional(),
+  modifiedAt: nonEmptyTrimmedSchema.optional(),
+});
+
+/** Validates local Ollama discovery status payloads. */
+export const OllamaDiscoveryResultSchema = z.object({
+  available: z.boolean(),
+  baseUrl: nonEmptyTrimmedSchema,
+  models: z.array(OllamaModelInfoSchema),
+  error: z.string().optional(),
+});
+
 // Compile-time checks ensuring Zod schema outputs stay locked to types.ts interfaces.
 const _schemaTypeChecks: {
   cb: AssertExact<CircuitBreakerConfig, z.output<typeof CircuitBreakerConfigSchema>>;
@@ -304,6 +325,8 @@ const _schemaTypeChecks: {
   approval: AssertExact<ApprovalRequest, z.output<typeof ApprovalRequestSchema>>;
   ledger: AssertExact<TokenLedgerEntry, z.output<typeof TokenLedgerEntrySchema>>;
   policy: AssertExact<PolicyDecision, z.output<typeof PolicyDecisionSchema>>;
+  ollamaModel: AssertExact<OllamaModelInfo, z.output<typeof OllamaModelInfoSchema>>;
+  ollamaDiscovery: AssertExact<OllamaDiscoveryResult, z.output<typeof OllamaDiscoveryResultSchema>>;
 } = {
   cb: true,
   cliConfig: true,
@@ -319,5 +342,7 @@ const _schemaTypeChecks: {
   approval: true,
   ledger: true,
   policy: true,
+  ollamaModel: true,
+  ollamaDiscovery: true,
 };
 void _schemaTypeChecks;

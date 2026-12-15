@@ -9,11 +9,13 @@ import { MockLanguageModelV1 } from 'ai/test';
 import {
   CliBackendStatusSchema,
   NotificationSettingsSchema,
+  OllamaDiscoveryResultSchema,
   PostMessageResponseSchema,
   TaskDiffResponseSchema,
   TokenMetricsSummarySchema,
   type AgentProfile,
   type CliBackendStatus,
+  type OllamaDiscoveryResult,
   type WsServerEvent,
 } from '@myaioffice/shared';
 import {
@@ -56,6 +58,7 @@ describe('Daemon Fastify REST routes', () => {
     onModelCall?: (agent: AgentProfile) => Promise<unknown>;
     initialBotToken?: string | null;
     discoverCliBackends?: () => Promise<CliBackendStatus[]>;
+    discoverOllamaModels?: () => Promise<OllamaDiscoveryResult>;
   }) {
     const db = new OfficeDatabase(':memory:');
     openDbs.push(db);
@@ -192,6 +195,7 @@ describe('Daemon Fastify REST routes', () => {
       notifier,
       startedAt: Date.now() - 250,
       ...(options?.discoverCliBackends ? { discoverCliBackends: options.discoverCliBackends } : {}),
+      ...(options?.discoverOllamaModels ? { discoverOllamaModels: options.discoverOllamaModels } : {}),
     };
 
     const app = Fastify();
@@ -1076,5 +1080,84 @@ describe('Daemon Fastify REST routes', () => {
     expect(serializedLogs).not.toContain('supersecrettokenvalue123456');
     expect(serializedLogs).not.toContain('sk-ant-abcdefghijklmnopqrstuvwxyz123456');
     expect(serializedLogs).toContain('[REDACTED]');
+  });
+
+  it('GET /api/system/ollama-models returns discovered models and POST /api/threads/:id/messages forwards localOnly', async () => {
+    const mockOllamaResult: OllamaDiscoveryResult = {
+      available: true,
+      baseUrl: 'http://127.0.0.1:11434',
+      models: [
+        {
+          name: 'qwen2.5-coder:7b',
+          size: 4683075271,
+          parameterSize: '7.6B',
+          quantizationLevel: 'Q4_K_M',
+        },
+      ],
+    };
+    const discoverOllamaModelsSpy = vi.fn(async () => mockOllamaResult);
+
+    const { app, repos } = await createHarness({
+      discoverOllamaModels: discoverOllamaModelsSpy,
+      onModelCall: async (agent) => ({
+        rawCall: { rawPrompt: null, rawSettings: {} },
+        finishReason: 'stop',
+        usage: { promptTokens: 10, completionTokens: 8 },
+        text: `Local reply from ${agent.slug}`,
+      }),
+    });
+
+    const ollamaRes = await app.inject({
+      method: 'GET',
+      url: '/api/system/ollama-models',
+    });
+    expect(ollamaRes.statusCode).toBe(200);
+    expect(discoverOllamaModelsSpy).toHaveBeenCalledTimes(1);
+    expect(OllamaDiscoveryResultSchema.parse(ollamaRes.json())).toEqual(mockOllamaResult);
+
+    const repoPath = await createTempGitRepo();
+    const project = repos.projects.create({ name: 'LocalRouteProj', rootPath: repoPath });
+    const thread = repos.threads.create({ projectId: project.id, title: 'Local' });
+    repos.agents.create({
+      projectId: project.id,
+      slug: '@cloud-only',
+      name: 'Cloud Agent',
+      roleKind: 'specialist',
+      systemPrompt: 'Cloud only',
+      provider: 'openai',
+      model: 'gpt-4o',
+    });
+
+    // Rejects when no local agent exists and localOnly: true
+    const noLocalRes = await app.inject({
+      method: 'POST',
+      url: `/api/threads/${thread.id}/messages`,
+      payload: { content: 'Selam', localOnly: true },
+    });
+    expect(noLocalRes.statusCode).toBe(500);
+    expect(noLocalRes.json().message).toContain('Basit Mod');
+
+    // Add local Ollama agent and post with localOnly: true
+    const localOllama = repos.agents.create({
+      projectId: project.id,
+      slug: '@local-ollama',
+      name: 'Local Ollama',
+      roleKind: 'specialist',
+      systemPrompt: 'Local Ollama agent',
+      provider: 'ollama',
+      model: 'qwen2.5-coder:7b',
+    });
+
+    const okRes = await app.inject({
+      method: 'POST',
+      url: `/api/threads/${thread.id}/messages`,
+      payload: { content: 'Yerel merhaba', localOnly: true },
+    });
+    expect(okRes.statusCode).toBe(201);
+    const dto = PostMessageResponseSchema.parse(okRes.json());
+    expect(dto.taskRun).toBeNull();
+
+    const msgs = repos.messages.listByThread(thread.id, { visibility: 'main_chat' });
+    expect(msgs.some((m) => m.senderAgentId === localOllama.id && m.content === 'Local reply from @local-ollama')).toBe(true);
   });
 });

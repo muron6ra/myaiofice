@@ -12,11 +12,15 @@ import {
   CreateMcpServerInputSchema,
   CreateProjectInputSchema,
   CreateThreadInputSchema,
+  isLocalProvider,
   LLM_PROVIDERS,
+  LOCAL_LLM_PROVIDERS,
+  LocalLlmProviderSchema,
   MemoryChunkSchema,
   McpServerConfigSchema,
   MessageRecordSchema,
   NotificationSettingsSchema,
+  OllamaDiscoveryResultSchema,
   PolicyDecisionSchema,
   PostMessageInputSchema,
   ProjectConfigSchema,
@@ -825,5 +829,44 @@ describe('WebSocket event and command discriminated unions', () => {
     ).toThrow();
 
     expect(() => WsClientCommandSchema.parse({ type: 'shutdown' })).toThrow();
+  });
+});
+
+describe('Local mode schemas and helpers', () => {
+  it('identifies only ollama and cli_agent as local providers', () => {
+    expect(LOCAL_LLM_PROVIDERS).toEqual(['ollama', 'cli_agent']);
+    expect(LocalLlmProviderSchema.parse('ollama')).toBe('ollama');
+    expect(LocalLlmProviderSchema.parse('cli_agent')).toBe('cli_agent');
+    expect(() => LocalLlmProviderSchema.parse('openai')).toThrow();
+
+    expect(isLocalProvider('ollama')).toBe(true);
+    expect(isLocalProvider('cli_agent')).toBe(true);
+    expect(isLocalProvider('openai')).toBe(false);
+    expect(isLocalProvider('anthropic')).toBe(false);
+    expect(isLocalProvider('google')).toBe(false);
+    expect(isLocalProvider('openrouter')).toBe(false);
+  });
+
+  it('validates OllamaDiscoveryResultSchema and PostMessageInputSchema.localOnly', () => {
+    const discovery = OllamaDiscoveryResultSchema.parse({
+      available: true,
+      baseUrl: 'http://127.0.0.1:11434',
+      models: [
+        {
+          name: 'qwen2.5-coder:7b',
+          size: 4683075271,
+          parameterSize: '7.6B',
+          quantizationLevel: 'Q4_K_M',
+        },
+      ],
+    });
+    expect(discovery.models).toHaveLength(1);
+    expect(discovery.models[0]?.name).toBe('qwen2.5-coder:7b');
+
+    const msg = PostMessageInputSchema.parse({
+      content: 'Merhaba yerel ekip',
+      localOnly: true,
+    });
+    expect(msg.localOnly).toBe(true);
   });
 });

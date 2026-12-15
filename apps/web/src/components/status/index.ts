@@ -4,3 +4,7 @@ export {
   type CircuitBreakerToggleProps,
 } from './CircuitBreakerToggle';
 export { TaskDagVisualizer, type TaskDagVisualizerProps } from './TaskDagVisualizer';
+export {
+  AgentFlowInspector,
+  type AgentFlowInspectorProps,
+} from './AgentFlowInspector';

@@ -1,4 +1,10 @@
-import type { AgentProfile, ProjectConfig, SubtaskNode, TaskRun } from '@myaioffice/shared';
+import {
+  isLocalProvider,
+  type AgentProfile,
+  type ProjectConfig,
+  type SubtaskNode,
+  type TaskRun,
+} from '@myaioffice/shared';
 import type { AgentRepo, TaskRepo } from '../db/index.js';
 import type { LlmGateway } from '../llm/index.js';
 import type { ContextAssembler } from '../memory/index.js';
@@ -27,6 +33,7 @@ export interface CreatePlanParams {
   threadId: string;
   taskRun: TaskRun;
   userGoal: string;
+  localOnly?: boolean;
 }
 
 export interface PlannedSubtaskDraft {
@@ -151,7 +158,10 @@ export class ManagerPlanner {
   }
 
   async createPlan(params: CreatePlanParams): Promise<PlannedSubtaskDraft[]> {
-    const activeAgents = this.agentRepo.listForProject(params.project.id, { activeOnly: true });
+    const allActiveAgents = this.agentRepo.listForProject(params.project.id, { activeOnly: true });
+    const activeAgents = params.localOnly
+      ? allActiveAgents.filter((a) => isLocalProvider(a.provider))
+      : allActiveAgents;
     const manager = activeAgents.find((a) => a.roleKind === 'manager');
     if (!manager) {
       throw new Error(`No active manager agent configured for project "${params.project.id}"`);

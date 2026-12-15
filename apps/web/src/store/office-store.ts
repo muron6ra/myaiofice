@@ -7,6 +7,7 @@ import type {
   McpServerConfig,
   MessageRecord,
   NotificationSettingsDto,
+  OllamaDiscoveryResult,
   PostMessageInput,
   PostMessageResponseDto,
   ProjectConfig,
@@ -35,6 +36,9 @@ import {
 } from '@/lib/api-client';
 import { officeWs, type OfficeWsClient } from '@/lib/ws-client';
 
+/** Active UI complexity mode controlling local-only learning view vs full autonomy console. */
+export type UiMode = 'simple' | 'advanced';
+
 /** Reactive state exposed by the MyAiOffice Zustand store. */
 export interface OfficeState {
   projects: ProjectConfig[];
@@ -53,6 +57,8 @@ export interface OfficeState {
   metrics: TokenMetricsSummaryDto | null;
   notificationSettings: NotificationSettingsDto | null;
   cliBackends: CliBackendStatus[];
+  ollamaDiscovery: OllamaDiscoveryResult | null;
+  uiMode: UiMode;
   wsConnected: boolean;
   loading: boolean;
   error: string | null;
@@ -62,6 +68,9 @@ export interface OfficeState {
 export interface OfficeActions {
   initialize(): Promise<void>;
   fetchCliBackends(): Promise<void>;
+  fetchOllamaModels(): Promise<void>;
+  setUiMode(mode: UiMode): void;
+  toggleUiMode(): void;
   selectProject(projectId: string | null): Promise<void>;
   createProject(input: CreateProjectPayload): Promise<ProjectConfig>;
   updateProject(id: string, input: UpdateProjectInput): Promise<ProjectConfig>;
@@ -101,6 +110,29 @@ export interface OfficeStoreDeps {
 }
 
 const DEFAULT_THREAD_TITLE = 'Genel Sohbet';
+const UI_MODE_STORAGE_KEY = 'myaioffice:uiMode';
+
+function readInitialUiMode(): UiMode {
+  try {
+    if (typeof window === 'undefined' || typeof window.localStorage?.getItem !== 'function') {
+      return 'advanced';
+    }
+    const stored = window.localStorage.getItem(UI_MODE_STORAGE_KEY);
+    return stored === 'simple' || stored === 'advanced' ? stored : 'advanced';
+  } catch {
+    return 'advanced';
+  }
+}
+
+function persistUiMode(mode: UiMode): void {
+  try {
+    if (typeof window !== 'undefined' && typeof window.localStorage?.setItem === 'function') {
+      window.localStorage.setItem(UI_MODE_STORAGE_KEY, mode);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
 
 const TERMINAL_OR_PAUSED_TASK_STATUSES = new Set<TaskRun['status']>([
   'COMPLETED',
@@ -282,6 +314,8 @@ export function createOfficeStore(deps?: OfficeStoreDeps): UseBoundStore<StoreAp
     ...emptyProjectScopedState(),
     notificationSettings: null,
     cliBackends: [],
+    ollamaDiscovery: null,
+    uiMode: readInitialUiMode(),
     wsConnected: false,
     loading: false,
     error: null,
@@ -293,12 +327,15 @@ export function createOfficeStore(deps?: OfficeStoreDeps): UseBoundStore<StoreAp
       initPromise = (async () => {
         set({ loading: true, error: null });
         try {
-          const [projects, notificationSettings, cliBackends] = await Promise.all([
+          const [projects, notificationSettings, cliBackends, ollamaDiscovery] = await Promise.all([
             api.listProjects(),
             api.getNotificationSettings().catch(() => null),
             typeof api.listCliBackends === 'function'
               ? api.listCliBackends().catch(() => [])
               : Promise.resolve([]),
+            typeof api.listOllamaModels === 'function'
+              ? api.listOllamaModels().catch(() => null)
+              : Promise.resolve(null),
           ]);
 
           const currentActiveId = get().activeProjectId;
@@ -311,6 +348,7 @@ export function createOfficeStore(deps?: OfficeStoreDeps): UseBoundStore<StoreAp
             projects,
             notificationSettings,
             cliBackends: Array.isArray(cliBackends) ? cliBackends : [],
+            ollamaDiscovery,
           });
 
           await get().selectProject(nextProjectId);
@@ -334,6 +372,36 @@ export function createOfficeStore(deps?: OfficeStoreDeps): UseBoundStore<StoreAp
       } catch {
         set({ cliBackends: [] });
       }
+    },
+
+    async fetchOllamaModels() {
+      try {
+        if (typeof api.listOllamaModels !== 'function') {
+          set({ ollamaDiscovery: null });
+          return;
+        }
+        const result = await api.listOllamaModels();
+        set({ ollamaDiscovery: result });
+      } catch {
+        set({
+          ollamaDiscovery: {
+            available: false,
+            baseUrl: 'http://127.0.0.1:11434',
+            models: [],
+          },
+        });
+      }
+    },
+
+    setUiMode(mode) {
+      persistUiMode(mode);
+      set({ uiMode: mode });
+    },
+
+    toggleUiMode() {
+      const next: UiMode = get().uiMode === 'simple' ? 'advanced' : 'simple';
+      persistUiMode(next);
+      set({ uiMode: next });
     },
 
     async selectProject(projectId) {
@@ -615,7 +683,11 @@ export function createOfficeStore(deps?: OfficeStoreDeps): UseBoundStore<StoreAp
           const created = await get().createThread(DEFAULT_THREAD_TITLE);
           threadId = created.id;
         }
-        const response = await api.postMessage(threadId, input);
+        const effectiveInput: PostMessageInput =
+          get().uiMode === 'simple' && input.localOnly === undefined
+            ? { ...input, localOnly: true }
+            : input;
+        const response = await api.postMessage(threadId, effectiveInput);
         set((state) => ({
           messagesByThread: {
             ...state.messagesByThread,

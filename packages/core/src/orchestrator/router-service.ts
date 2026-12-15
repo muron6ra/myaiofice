@@ -1,7 +1,8 @@
-import type {
-  AgentProfile,
-  ProjectConfig,
-  TokenLedgerEntry,
+import {
+  isLocalProvider,
+  type AgentProfile,
+  type ProjectConfig,
+  type TokenLedgerEntry,
 } from '@myaioffice/shared';
 import type { AgentRepo } from '../db/index.js';
 import type { LlmGateway } from '../llm/index.js';
@@ -27,6 +28,7 @@ export interface ClassifyAndRouteParams {
   threadId: string;
   content: string;
   targetAgentSlug?: string;
+  localOnly?: boolean;
 }
 
 export interface RoutingDecision {
@@ -95,7 +97,27 @@ export class RouterService {
   }
 
   async classifyAndRoute(params: ClassifyAndRouteParams): Promise<RoutingDecision> {
-    const activeAgents = this.agentRepo.listForProject(params.project.id, { activeOnly: true });
+    const allActiveAgents = this.agentRepo.listForProject(params.project.id, { activeOnly: true });
+    if (params.localOnly) {
+      const mentioned = params.targetAgentSlug
+        ? findAgentBySlug(allActiveAgents, params.targetAgentSlug)
+        : extractMentionedAgent(params.content, allActiveAgents);
+      if (mentioned && !isLocalProvider(mentioned.provider)) {
+        throw new Error(
+          `Basit Mod yalnızca yerel (Ollama veya Yerel CLI) ajanlarla çalışır. "${mentioned.slug}" bulut sağlayıcı (${mentioned.provider}) kullanıyor.`,
+        );
+      }
+    }
+
+    const activeAgents = params.localOnly
+      ? allActiveAgents.filter((a) => isLocalProvider(a.provider))
+      : allActiveAgents;
+    if (params.localOnly && activeAgents.length === 0) {
+      throw new Error(
+        'Basit Mod için en az bir yerel ajan (Ollama veya Yerel CLI) tanımlı olmalıdır.',
+      );
+    }
+
     const managerAgent = activeAgents.find((a) => a.roleKind === 'manager');
     const taskRequested = isTaskRequest(params.content);
 
@@ -131,7 +153,8 @@ export class RouterService {
 
     // 2. Locate active router agent
     const routerAgent = activeAgents.find((a) => a.roleKind === 'router');
-    const chatAgent = managerAgent ?? routerAgent;
+    const chatAgent =
+      managerAgent ?? routerAgent ?? (params.localOnly ? activeAgents[0] : undefined);
     if (taskRequested) {
       return {
         route: 'ESCALATE_MANAGER',

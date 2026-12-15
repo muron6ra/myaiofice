@@ -8,10 +8,11 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
 } from 'react';
-import type {
-  AgentProfile,
-  CircuitBreakerMode,
-  PostMessageInput,
+import {
+  isLocalProvider,
+  type AgentProfile,
+  type CircuitBreakerMode,
+  type PostMessageInput,
 } from '@myaioffice/shared';
 import { AtSign, Send, Shield, ShieldOff } from 'lucide-react';
 
@@ -21,6 +22,7 @@ export interface MentionInputProps {
   hasActiveProject?: boolean;
   hasActiveThread?: boolean;
   defaultCircuitBreakerMode?: CircuitBreakerMode;
+  simpleMode?: boolean;
   isSending?: boolean;
   placeholder?: string;
   draftText?: string;
@@ -108,6 +110,7 @@ export function MentionInput({
   hasActiveProject = true,
   hasActiveThread = true,
   defaultCircuitBreakerMode,
+  simpleMode = false,
   isSending = false,
   placeholder,
   draftText,
@@ -145,8 +148,11 @@ export function MentionInput({
   const isBusy = isSending || submitting;
 
   const activeAgents = useMemo(
-    () => agents.filter((agent) => agent.isActive),
-    [agents],
+    () =>
+      agents.filter(
+        (agent) => agent.isActive && (!simpleMode || isLocalProvider(agent.provider)),
+      ),
+    [agents, simpleMode],
   );
 
   const filteredAgents = useMemo(() => {
@@ -363,26 +369,28 @@ export function MentionInput({
             <span>Ajan Etiketle</span>
           </button>
 
-          <button
-            type="button"
-            disabled={isUnavailable || isBusy}
-            onClick={cycleCircuitBreakerOverride}
-            aria-label="Devre kesici modu değiştir"
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-              cbOverride === 'disabled'
-                ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                : cbOverride === 'enabled'
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                  : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {cbOverride === 'disabled' ? (
-              <ShieldOff className="h-3 w-3" aria-hidden="true" />
-            ) : (
-              <Shield className="h-3 w-3" aria-hidden="true" />
-            )}
-            <span>{cbLabel}</span>
-          </button>
+          {!simpleMode && (
+            <button
+              type="button"
+              disabled={isUnavailable || isBusy}
+              onClick={cycleCircuitBreakerOverride}
+              aria-label="Devre kesici modu değiştir"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                cbOverride === 'disabled'
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                  : cbOverride === 'enabled'
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                    : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {cbOverride === 'disabled' ? (
+                <ShieldOff className="h-3 w-3" aria-hidden="true" />
+              ) : (
+                <Shield className="h-3 w-3" aria-hidden="true" />
+              )}
+              <span>{cbLabel}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

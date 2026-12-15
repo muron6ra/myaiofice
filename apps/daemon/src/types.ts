@@ -2,6 +2,7 @@ import type { McpHub, OfficeDatabase, OfficeOrchestrator, Repositories } from '@
 import type {
   CliBackendStatus,
   NotificationSettingsDto,
+  OllamaDiscoveryResult,
   UpdateNotificationSettingsInput,
   WsServerEvent,
 } from '@myaioffice/shared';
@@ -66,4 +67,6 @@ export interface DaemonContext {
   startedAt: number;
   /** Optional runtime/test override for local CLI agent backend discovery. */
   discoverCliBackends?: () => Promise<CliBackendStatus[]>;
+  /** Optional runtime/test override for local Ollama model discovery. */
+  discoverOllamaModels?: () => Promise<OllamaDiscoveryResult>;
 }

@@ -1,19 +1,24 @@
 'use client';
 
 import { useState } from 'react';
-import type {
-  AgentProfile,
-  McpServerConfig,
-  ProjectConfig,
-  SubtaskNode,
-  ThreadRecord,
+import {
+  isLocalProvider,
+  type AgentProfile,
+  type CliBackendStatus,
+  type McpServerConfig,
+  type OllamaDiscoveryResult,
+  type ProjectConfig,
+  type SubtaskNode,
+  type ThreadRecord,
 } from '@myaioffice/shared';
 import {
+  Cpu,
   FolderGit2,
   MessageSquarePlus,
   Pencil,
   Plug,
   Plus,
+  RefreshCw,
   UserPlus,
 } from 'lucide-react';
 
@@ -27,6 +32,10 @@ export interface AgentRosterSidebarProps {
   workingAgentIds?: readonly string[];
   subtasks?: readonly SubtaskNode[];
   streamingByAgent?: Readonly<Record<string, string>>;
+  simpleMode?: boolean;
+  cliBackends?: readonly CliBackendStatus[];
+  ollamaDiscovery?: OllamaDiscoveryResult | null;
+  onRefreshLocalEngines?: () => void;
   onOpenProjectSwitcher: () => void;
   onSelectThread: (threadId: string) => void;
   onCreateThread: (title?: string) => void | Promise<void>;
@@ -63,6 +72,10 @@ export function AgentRosterSidebar({
   workingAgentIds = [],
   subtasks = [],
   streamingByAgent = {},
+  simpleMode = false,
+  cliBackends = [],
+  ollamaDiscovery = null,
+  onRefreshLocalEngines,
   onOpenProjectSwitcher,
   onSelectThread,
   onCreateThread,
@@ -74,6 +87,12 @@ export function AgentRosterSidebar({
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
   const enabledMcpCount = mcpServers.filter((s) => s.enabled).length;
+  const displayedAgents = simpleMode
+    ? agents.filter((agent) => isLocalProvider(agent.provider))
+    : agents;
+  const hiddenCloudCount = simpleMode ? agents.length - displayedAgents.length : 0;
+  const installedClis = cliBackends.filter((b) => b.installed);
+  const ollamaModelCount = ollamaDiscovery?.models.length ?? 0;
 
   const handleCreateThread = async () => {
     if (!activeProjectId || creatingThread) {
@@ -126,19 +145,67 @@ export function AgentRosterSidebar({
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={onOpenMcpModal}
-          className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs text-slate-200 transition-colors hover:border-slate-700 hover:bg-slate-800"
-        >
-          <span className="flex items-center gap-2">
-            <Plug className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-            <span>MCP Sunucuları</span>
-          </span>
-          <span className="rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-            {enabledMcpCount}/{mcpServers.length}
-          </span>
-        </button>
+        {simpleMode ? (
+          <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                <Cpu className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                <span>Yerel Motorlar</span>
+              </span>
+              {onRefreshLocalEngines ? (
+                <button
+                  type="button"
+                  aria-label="Yerel Motorları Yenile"
+                  onClick={onRefreshLocalEngines}
+                  className="rounded-md border border-slate-800 bg-slate-950 p-1 text-slate-400 transition hover:border-slate-700 hover:text-slate-200"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+              <span
+                className={`rounded-full border px-2 py-0.5 font-medium ${
+                  ollamaDiscovery?.available
+                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                    : 'border-slate-800 bg-slate-950 text-slate-400'
+                }`}
+              >
+                Ollama: {ollamaDiscovery?.available ? `Açık (${ollamaModelCount})` : 'Kapalı'}
+              </span>
+
+              {installedClis.length > 0 ? (
+                installedClis.map((cli) => (
+                  <span
+                    key={cli.backend}
+                    className="rounded-full border border-indigo-500/35 bg-indigo-500/10 px-2 py-0.5 font-mono text-indigo-300"
+                  >
+                    {cli.backend}
+                  </span>
+                ))
+              ) : (
+                <span className="rounded-full border border-slate-800 bg-slate-950 px-2 py-0.5 text-slate-500">
+                  CLI yok
+                </span>
+              )}
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenMcpModal}
+            className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs text-slate-200 transition-colors hover:border-slate-700 hover:bg-slate-800"
+          >
+            <span className="flex items-center gap-2">
+              <Plug className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              <span>MCP Sunucuları</span>
+            </span>
+            <span className="rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+              {enabledMcpCount}/{mcpServers.length}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Threads */}
@@ -190,7 +257,7 @@ export function AgentRosterSidebar({
       <div className="flex min-h-0 flex-1 flex-col p-3">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Çalışanlar ({agents.length})
+            Çalışanlar ({displayedAgents.length})
           </span>
           <button
             type="button"
@@ -204,7 +271,7 @@ export function AgentRosterSidebar({
 
         <div className="flex-1 space-y-3 overflow-y-auto pr-0.5">
           {ROLE_GROUPS.map((group) => {
-            const groupAgents = agents.filter((a) => a.roleKind === group.roleKind);
+            const groupAgents = displayedAgents.filter((a) => a.roleKind === group.roleKind);
             if (groupAgents.length === 0) {
               return null;
             }
@@ -281,9 +348,11 @@ export function AgentRosterSidebar({
             );
           })}
 
-          {agents.length === 0 && (
+          {displayedAgents.length === 0 && (
             <div className="rounded-xl border border-dashed border-slate-800 p-4 text-center">
-              <p className="text-xs text-slate-400">Henüz tanımlı çalışan yok.</p>
+              <p className="text-xs text-slate-400">
+                {simpleMode ? 'Henüz tanımlı yerel çalışan yok.' : 'Henüz tanımlı çalışan yok.'}
+              </p>
               <button
                 type="button"
                 onClick={onAddAgent}
@@ -293,6 +362,12 @@ export function AgentRosterSidebar({
                 İlk çalışanı ekle
               </button>
             </div>
+          )}
+
+          {hiddenCloudCount > 0 && (
+            <p className="rounded-lg border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5 text-center text-[11px] text-slate-500">
+              +{hiddenCloudCount} bulut ajan Gelişmiş Mod&apos;da gizli
+            </p>
           )}
         </div>
       </div>

@@ -19,6 +19,7 @@ export interface UnifiedChatStreamProps {
   activeTaskId?: string | null;
   activeProjectName?: string | null;
   hasActiveThread?: boolean;
+  simpleMode?: boolean;
   onSelectPrompt?: (prompt: string) => void;
 }
 
@@ -26,6 +27,12 @@ const ONBOARDING_PROMPTS = [
   'Proje mimarisini özetle',
   '@backend API uç noktalarını incele ve eksikleri listele',
   '@qa Mevcut testleri çalıştır ve durum raporu çıkar',
+] as const;
+
+const SIMPLE_ONBOARDING_PROMPTS = [
+  'Bu projede neler var, kısaca özetler misin?',
+  '@backend Ana kod yapısını inceleyip özet çıkar',
+  '/gorev README dosyasındaki kurulum adımlarını kontrol et ve eksikleri raporla',
 ] as const;
 
 type StreamEntry =
@@ -91,6 +98,7 @@ export function UnifiedChatStream({
   activeTaskId = null,
   activeProjectName = null,
   hasActiveThread = true,
+  simpleMode = false,
   onSelectPrompt,
 }: UnifiedChatStreamProps) {
   const activeThreadId = messages[0]?.threadId ?? null;
@@ -119,20 +127,26 @@ export function UnifiedChatStream({
           </div>
           <div className="space-y-1.5">
             <h2 className="text-base font-semibold text-slate-100">
-              {activeProjectName
-                ? `${activeProjectName} — AI Ofis Sohbeti`
-                : 'Otonom AI Ofis'}
+              {simpleMode
+                ? activeProjectName
+                  ? `${activeProjectName} — Yerel Öğrenme Modu`
+                  : 'Yerel AI Ofis — Öğrenme Modu'
+                : activeProjectName
+                  ? `${activeProjectName} — AI Ofis Sohbeti`
+                  : 'Otonom AI Ofis'}
             </h2>
             <p className="text-xs leading-relaxed text-slate-400">
               {hasActiveThread
-                ? 'Bir görev yazın; Yönlendirici isteğinizi doğrudan yanıtlar, ilgili uzmana aktarır veya Yönetici DAG planı başlatır. @etiket ile çalışan seçebilirsiniz.'
+                ? simpleMode
+                  ? 'Yalnızca yerel modellerle (API maliyeti olmadan) 3 farklı akışı deneyin: düz sohbet, @ajan doğrudan atama veya /gorev çoklu ajan planı.'
+                  : 'Bir görev yazın; Yönlendirici isteğinizi doğrudan yanıtlar, ilgili uzmana aktarır veya Yönetici DAG planı başlatır. @etiket ile çalışan seçebilirsiniz.'
                 : 'Başlamak için sol menüden bir proje ve sohbet seçin veya yeni sohbet oluşturun.'}
             </p>
           </div>
 
           {hasActiveThread && (
             <div className="flex flex-col gap-2 pt-1">
-              {ONBOARDING_PROMPTS.map((prompt) => (
+              {(simpleMode ? SIMPLE_ONBOARDING_PROMPTS : ONBOARDING_PROMPTS).map((prompt) => (
                 <button
                   key={prompt}
                   type="button"

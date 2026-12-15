@@ -11,3 +11,7 @@ export {
   type ProjectSwitcherModalProps,
 } from './ProjectSwitcherModal';
 export { McpServersModal, type McpServersModalProps } from './McpServersModal';
+export {
+  SimpleLocalSetupBanner,
+  type SimpleLocalSetupBannerProps,
+} from './SimpleLocalSetupBanner';

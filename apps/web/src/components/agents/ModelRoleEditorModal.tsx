@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   CLI_AGENT_BACKENDS,
   CLI_EFFORT_LEVELS,
   CLI_EXECUTION_MODES,
   CreateAgentInputSchema,
   LLM_PROVIDERS,
+  LOCAL_LLM_PROVIDERS,
   ROLE_KINDS,
   UpdateAgentInputSchema,
   type AgentProfile,
@@ -18,6 +19,7 @@ import {
   type CreateAgentInput,
   type LlmProvider,
   type McpServerConfig,
+  type OllamaModelInfo,
   type RoleKind,
   type UpdateAgentInput,
 } from '@myaioffice/shared';
@@ -29,6 +31,8 @@ export interface ModelRoleEditorModalProps {
   projectId?: string | null;
   mcpServers: readonly McpServerConfig[];
   cliBackends?: readonly CliBackendStatus[];
+  localOnly?: boolean;
+  ollamaModels?: readonly OllamaModelInfo[];
   onClose: () => void;
   onSave: (payload: CreateAgentInput | UpdateAgentInput) => Promise<void> | void;
   onDelete?: (agentId: string) => Promise<void> | void;
@@ -213,6 +217,8 @@ export function ModelRoleEditorModal({
   projectId = null,
   mcpServers,
   cliBackends = [],
+  localOnly = false,
+  ollamaModels = [],
   onClose,
   onSave,
   onDelete,
@@ -282,9 +288,23 @@ export function ModelRoleEditorModal({
       setName('');
       setSlug('');
       setRoleKind('specialist');
-      setProvider('openai');
-      setModel('gpt-4o');
-      setCliBackend('agy');
+      if (localOnly) {
+        const installedCli = cliBackends.find((item) => item.installed)?.backend;
+        const hasOllama = ollamaModels.length > 0;
+        if (installedCli && !hasOllama) {
+          setProvider('cli_agent');
+          setCliBackend(installedCli);
+          setModel(installedCli);
+        } else {
+          setProvider('ollama');
+          setCliBackend(installedCli ?? 'agy');
+          setModel(ollamaModels[0]?.name ?? MODEL_PRESETS.ollama[0] ?? 'qwen2.5-coder:14b');
+        }
+      } else {
+        setProvider('openai');
+        setModel('gpt-4o');
+        setCliBackend('agy');
+      }
       setCliExecutionMode('hybrid');
       setCliReuseSession(true);
       setCliSubModel('');
@@ -308,7 +328,7 @@ export function ModelRoleEditorModal({
       setMcpServerIds([]);
       setIsActive(true);
     }
-  }, [agent, isOpen]);
+  }, [agent, isOpen, localOnly]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -322,6 +342,19 @@ export function ModelRoleEditorModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, busy, onClose]);
+
+  const presets = useMemo(() => {
+    if (provider === 'ollama' && ollamaModels.length > 0) {
+      const merged = ollamaModels.map((m) => m.name);
+      for (const fallback of MODEL_PRESETS.ollama) {
+        if (!merged.includes(fallback)) {
+          merged.push(fallback);
+        }
+      }
+      return merged;
+    }
+    return MODEL_PRESETS[provider] ?? [];
+  }, [provider, ollamaModels]);
 
   if (!isOpen) {
     return null;
@@ -498,7 +531,9 @@ export function ModelRoleEditorModal({
     }
   };
 
-  const presets = MODEL_PRESETS[provider] ?? [];
+  const providerOptions: readonly LlmProvider[] = localOnly
+    ? LOCAL_LLM_PROVIDERS
+    : LLM_PROVIDERS;
   const coreProtected = agent ? isCoreAgent(agent) : false;
 
   return (
@@ -602,7 +637,7 @@ export function ModelRoleEditorModal({
                 onChange={(e) => handleProviderChange(e.target.value as LlmProvider)}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
               >
-                {LLM_PROVIDERS.map((prov) => (
+                {providerOptions.map((prov) => (
                   <option key={prov} value={prov}>
                     {PROVIDER_LABELS[prov]}
                   </option>
@@ -918,38 +953,40 @@ export function ModelRoleEditorModal({
             </div>
           </div>
 
-          <div>
-            <span className="mb-1.5 block text-xs font-medium text-slate-300">
-              Bağlı MCP Sunucuları
-            </span>
-            {mcpServers.length === 0 ? (
-              <p className="text-xs text-slate-500">Tanımlı MCP sunucusu bulunmuyor.</p>
-            ) : (
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {mcpServers.map((server) => (
-                  <label
-                    key={server.id}
-                    className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-700"
-                  >
-                    <span className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={mcpServerIds.includes(server.id)}
-                        onChange={() =>
-                          setMcpServerIds((prev) => toggleItem(prev, server.id))
-                        }
-                        className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-900 text-indigo-600"
-                      />
-                      <span>{server.name}</span>
-                    </span>
-                    <span className="font-mono text-[10px] text-slate-500">
-                      {server.transport}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
+          {!localOnly && (
+            <div>
+              <span className="mb-1.5 block text-xs font-medium text-slate-300">
+                Bağlı MCP Sunucuları
+              </span>
+              {mcpServers.length === 0 ? (
+                <p className="text-xs text-slate-500">Tanımlı MCP sunucusu bulunmuyor.</p>
+              ) : (
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {mcpServers.map((server) => (
+                    <label
+                      key={server.id}
+                      className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5 text-xs text-slate-300 hover:border-slate-700"
+                    >
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={mcpServerIds.includes(server.id)}
+                          onChange={() =>
+                            setMcpServerIds((prev) => toggleItem(prev, server.id))
+                          }
+                          className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-900 text-indigo-600"
+                        />
+                        <span>{server.name}</span>
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        {server.transport}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
             <div>
